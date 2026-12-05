@@ -1,0 +1,18 @@
+[package]
+name = "explorador_windows"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+eframe = "0.29"      
+open = "5.3"         
+trash = "5.1"        
+sysinfo = "0.32"
+walkdir = "2.5"
+rayon = "1.10"
+egui_extras = { version = "0.29", features = ["all_loaders"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+zip = { version = "9.9", default-features = false, features = ["deflate", "bzip2", "zstd"] }
+
+[dev-dependencies]
+tempfile = "3.14"

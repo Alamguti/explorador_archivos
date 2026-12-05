@@ -1,0 +1,65 @@
+name: CI / CD Explorador de Archivos
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  calidad_y_tests:
+    name: Lint y Pruebas (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Toolchain Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Caché de dependencias Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verificar formato (rustfmt)
+        run: cargo fmt --all -- --check
+
+      - name: Análisis estático (clippy)
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Ejecutar suite de pruebas
+        run: cargo test --verbose
+
+  release_windows:
+    name: Compilar Release Windows (.exe)
+    needs: calidad_y_tests
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Toolchain Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Caché de dependencias Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Compilar binario optimizado
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Empaquetar ejecutable
+        run: Compress-Archive -Path target/x86_64-pc-windows-msvc/release/explorador_windows.exe -DestinationPath explorador_windows-win64.zip
+
+      - name: Publicar en GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: explorador_windows-win64.zip

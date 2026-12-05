@@ -1,0 +1,93 @@
+﻿use eframe::egui;
+
+use crate::action::Action;
+use crate::state::{AppState, SearchScope, SortMode};
+
+pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
+    let mut actions = Vec::new();
+    let t = state.i18n();
+
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        if ui.add_enabled(!state.back_stack.is_empty(), egui::Button::new("⬅")).on_hover_text(t.back()).clicked() {
+            actions.push(Action::GoBack);
+        }
+        if ui.add_enabled(!state.forward_stack.is_empty(), egui::Button::new("➡")).on_hover_text(t.forward()).clicked() {
+            actions.push(Action::GoForward);
+        }
+        if ui.button("⬆").on_hover_text(t.up()).clicked() {
+            actions.push(Action::GoUp);
+        }
+        if ui.button(t.refresh()).clicked() {
+            actions.push(Action::ForceRecalc);
+        }
+        ui.separator();
+
+        let name_label = if state.sort_mode == SortMode::Name { format!("{} ▼", t.name()) } else { t.name().to_string() };
+        if ui.selectable_label(state.sort_mode == SortMode::Name, name_label).clicked() { actions.push(Action::ChangeSort(SortMode::Name)); }
+        let size_label = if state.sort_mode == SortMode::SizeDesc { format!("{} ▼", t.size()) } else { t.size().to_string() };
+        if ui.selectable_label(state.sort_mode == SortMode::SizeDesc, size_label).clicked() { actions.push(Action::ChangeSort(SortMode::SizeDesc)); }
+        let type_label = if state.sort_mode == SortMode::Kind { format!("{} ▼", t.type_label()) } else { t.type_label().to_string() };
+        if ui.selectable_label(state.sort_mode == SortMode::Kind, type_label).clicked() { actions.push(Action::ChangeSort(SortMode::Kind)); }
+
+        ui.separator();
+        let mut show = state.show_right_panel;
+        if ui.toggle_value(&mut show, t.right_panel()).changed() { actions.push(Action::ToggleRightPanel); }
+
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button(state.lang.label()).on_hover_text("ES / EN").clicked() {
+                actions.push(Action::ToggleLanguage);
+            }
+        });
+    });
+
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.label(t.path());
+        let search_controls_width = 435.0;
+        let path_width = (ui.available_width() - search_controls_width).max(120.0);
+
+        let mut path_text = state.path_text.clone();
+        let path_resp = ui.add(egui::TextEdit::singleline(&mut path_text).desired_width(path_width));
+        if path_resp.changed() { actions.push(Action::UpdatePathText(path_text)); }
+        if path_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            actions.push(Action::ConfirmPathText);
+        }
+
+        let mut scope = state.search_scope;
+        let prev = scope;
+        egui::ComboBox::from_id_salt("search_scope")
+            .selected_text(match scope {
+                SearchScope::CurrentFolder => t.this_folder(),
+                SearchScope::Subfolders => t.subfolders(),
+                SearchScope::WholeDisk => t.whole_disk(),
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut scope, SearchScope::CurrentFolder, t.this_folder());
+                ui.selectable_value(&mut scope, SearchScope::Subfolders, t.subfolders());
+                ui.selectable_value(&mut scope, SearchScope::WholeDisk, t.whole_disk());
+            });
+        if scope != prev { actions.push(Action::ChangeSearchScope(scope)); }
+
+        let mut search = state.search_text.clone();
+        let placeholder = match state.search_scope {
+            SearchScope::CurrentFolder => t.search_placeholder(),
+            SearchScope::Subfolders => t.search_subfolders(),
+            SearchScope::WholeDisk => t.search_disk(),
+        };
+        let search_resp = ui.add(egui::TextEdit::singleline(&mut search).desired_width(220.0).hint_text(placeholder));
+        if state.focus_search { search_resp.request_focus(); }
+        if search_resp.changed() { actions.push(Action::ChangeSearch(search.clone())); }
+        if search_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && search == state.search_text {
+            // enter already handled by change; no-op
+        }
+
+        if state.searching {
+            ui.spinner();
+            ui.weak(t.found_count(state.global_results.len()));
+        }
+    });
+    ui.add_space(4.0);
+
+    actions
+}
