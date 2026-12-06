@@ -1,4 +1,4 @@
-﻿use std::collections::HashMap;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -49,7 +49,9 @@ pub fn classify_kind(is_dir: bool, extension: &str, i18n: &I18n) -> String {
         "doc" | "docx" => i18n.word_doc().to_string(),
         "xls" | "xlsx" | "csv" => i18n.spreadsheet().to_string(),
         "txt" | "md" | "log" => i18n.text_doc().to_string(),
-        "rs" | "py" | "js" | "ts" | "php" | "html" | "css" | "json" => i18n.source_code(&extension.to_uppercase()),
+        "rs" | "py" | "js" | "ts" | "php" | "html" | "css" | "json" => {
+            i18n.source_code(&extension.to_uppercase())
+        }
         ext => i18n.file_with_ext(&ext.to_uppercase()),
     }
 }

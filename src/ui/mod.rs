@@ -1,4 +1,4 @@
-﻿pub mod file_list;
+pub mod file_list;
 pub mod right_panel;
 pub mod sidebar;
 pub mod top_bar;
@@ -8,14 +8,9 @@ use eframe::egui;
 use crate::action::Action;
 use crate::state::{AppState, ModalKind};
 
+#[derive(Default)]
 pub struct ExplorerApp {
     pub state: AppState,
-}
-
-impl Default for ExplorerApp {
-    fn default() -> Self {
-        Self { state: AppState::default() }
-    }
 }
 
 impl eframe::App for ExplorerApp {
@@ -32,12 +27,17 @@ impl eframe::App for ExplorerApp {
         } else {
             let (back, forward) = ctx.input(|i| {
                 (
-                    i.pointer.button_clicked(egui::PointerButton::Extra1) || (i.modifiers.alt && i.key_pressed(egui::Key::ArrowLeft)),
-                    i.pointer.button_clicked(egui::PointerButton::Extra2) || (i.modifiers.alt && i.key_pressed(egui::Key::ArrowRight)),
+                    i.pointer.button_clicked(egui::PointerButton::Extra1)
+                        || (i.modifiers.alt && i.key_pressed(egui::Key::ArrowLeft)),
+                    i.pointer.button_clicked(egui::PointerButton::Extra2)
+                        || (i.modifiers.alt && i.key_pressed(egui::Key::ArrowRight)),
                 )
             });
-            if back { actions.push(Action::GoBack); }
-            else if forward { actions.push(Action::GoForward); }
+            if back {
+                actions.push(Action::GoBack);
+            } else if forward {
+                actions.push(Action::GoForward);
+            }
 
             if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::F)) {
                 actions.push(Action::FocusSearch);
@@ -52,25 +52,49 @@ impl eframe::App for ExplorerApp {
             let typing = ctx.wants_keyboard_input();
             if !typing {
                 let ctrl = ctx.input(|i| i.modifiers.ctrl);
-                if ctrl && ctx.input(|i| i.key_pressed(egui::Key::A)) { actions.push(Action::SelectAll); }
-                if ctrl && ctx.input(|i| i.key_pressed(egui::Key::C)) { actions.push(Action::CopySelected); }
-                if ctrl && ctx.input(|i| i.key_pressed(egui::Key::X)) { actions.push(Action::CutSelected); }
-                if ctrl && ctx.input(|i| i.key_pressed(egui::Key::V)) { actions.push(Action::PasteItems); }
-                if ctx.input(|i| i.key_pressed(egui::Key::Escape)) { actions.push(Action::Escape); }
-                if ctx.input(|i| i.key_pressed(egui::Key::Backspace)) { actions.push(Action::GoUp); }
-                if ctx.input(|i| i.key_pressed(egui::Key::ArrowDown)) { actions.push(Action::MoveSelection(1)); }
-                if ctx.input(|i| i.key_pressed(egui::Key::ArrowUp)) { actions.push(Action::MoveSelection(-1)); }
+                if ctrl && ctx.input(|i| i.key_pressed(egui::Key::A)) {
+                    actions.push(Action::SelectAll);
+                }
+                if ctrl && ctx.input(|i| i.key_pressed(egui::Key::C)) {
+                    actions.push(Action::CopySelected);
+                }
+                if ctrl && ctx.input(|i| i.key_pressed(egui::Key::X)) {
+                    actions.push(Action::CutSelected);
+                }
+                if ctrl && ctx.input(|i| i.key_pressed(egui::Key::V)) {
+                    actions.push(Action::PasteItems);
+                }
+                if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    actions.push(Action::Escape);
+                }
+                if ctx.input(|i| i.key_pressed(egui::Key::Backspace)) {
+                    actions.push(Action::GoUp);
+                }
+                if ctx.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
+                    actions.push(Action::MoveSelection(1));
+                }
+                if ctx.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
+                    actions.push(Action::MoveSelection(-1));
+                }
                 if ctx.input(|i| i.key_pressed(egui::Key::F2)) && self.state.selected.len() == 1 {
                     if let Some(path) = self.state.selected.iter().next().cloned() {
                         actions.push(Action::PromptRename(path));
                     }
                 }
-                if ctx.input(|i| i.key_pressed(egui::Key::Delete)) && !self.state.selected.is_empty() {
+                if ctx.input(|i| i.key_pressed(egui::Key::Delete))
+                    && !self.state.selected.is_empty()
+                {
                     actions.push(Action::DeleteSelected);
                 }
-                if ctx.input(|i| i.key_pressed(egui::Key::Enter)) && self.state.selected.len() == 1 {
+                if ctx.input(|i| i.key_pressed(egui::Key::Enter)) && self.state.selected.len() == 1
+                {
                     if let Some(path) = self.state.selected.iter().next().cloned() {
-                        if let Some(item) = self.state.visible_items().into_iter().find(|i| i.path == path) {
+                        if let Some(item) = self
+                            .state
+                            .visible_items()
+                            .into_iter()
+                            .find(|i| i.path == path)
+                        {
                             actions.push(Action::OpenItem(item.clone()));
                         } else {
                             let _ = open::that(&path);
@@ -85,17 +109,26 @@ impl eframe::App for ExplorerApp {
         egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
             actions.extend(top_bar::draw(ui, &self.state));
         });
-        if self.state.focus_search { self.state.focus_search = false; }
+        if self.state.focus_search {
+            self.state.focus_search = false;
+        }
 
-        egui::SidePanel::left("left_panel").resizable(false).exact_width(230.0).show(ctx, |ui| {
-            actions.extend(sidebar::draw(ui, &self.state));
-        });
+        egui::SidePanel::left("left_panel")
+            .resizable(false)
+            .exact_width(230.0)
+            .show(ctx, |ui| {
+                actions.extend(sidebar::draw(ui, &self.state));
+            });
 
         if self.state.show_right_panel {
             let width = (ctx.screen_rect().width() * 0.33).clamp(280.0, 560.0);
-            egui::SidePanel::right("right_panel").resizable(true).default_width(width).min_width(240.0).show(ctx, |ui| {
-                actions.extend(right_panel::draw(ui, &self.state));
-            });
+            egui::SidePanel::right("right_panel")
+                .resizable(true)
+                .default_width(width)
+                .min_width(240.0)
+                .show(ctx, |ui| {
+                    actions.extend(right_panel::draw(ui, &self.state));
+                });
         }
 
         egui::CentralPanel::default().show(ctx, |ui| {
@@ -127,52 +160,50 @@ fn draw_modal(ctx: &egui::Context, state: &AppState) -> Vec<Action> {
         .collapsible(false)
         .resizable(false)
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-        .show(ctx, |ui| {
-            match &modal.kind {
-                ModalKind::NewFolder | ModalKind::Rename(_) => {
-                    let mut input = modal.input.clone();
-                    let response = ui.add(
-                        egui::TextEdit::singleline(&mut input)
-                            .desired_width(300.0)
-                            .hint_text(t.new_folder_title()),
-                    );
-                    if !response.has_focus() {
-                        response.request_focus();
-                    }
-                    if response.changed() {
-                        actions.push(Action::UpdateModalInput(input.clone()));
-                    }
-                    ui.add_space(8.0);
-                    let primary = match &modal.kind {
-                        ModalKind::NewFolder => t.create(),
-                        _ => t.confirm(),
-                    };
-                    ui.horizontal(|ui| {
-                        if ui.button(primary).clicked() {
-                            actions.push(Action::ConfirmModal);
-                        }
-                        if ui.button(t.cancel()).clicked() {
-                            actions.push(Action::CancelModal);
-                        }
-                    });
+        .show(ctx, |ui| match &modal.kind {
+            ModalKind::NewFolder | ModalKind::Rename(_) => {
+                let mut input = modal.input.clone();
+                let response = ui.add(
+                    egui::TextEdit::singleline(&mut input)
+                        .desired_width(300.0)
+                        .hint_text(t.new_folder_title()),
+                );
+                if !response.has_focus() {
+                    response.request_focus();
                 }
-                ModalKind::Delete(paths) => {
-                    let first = paths
-                        .iter()
-                        .next()
-                        .and_then(|p| p.file_name())
-                        .map(|n| n.to_string_lossy().to_string());
-                    ui.label(t.confirm_delete_msg(paths.len(), first.as_deref()));
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if ui.button(t.confirm()).clicked() {
-                            actions.push(Action::ConfirmModal);
-                        }
-                        if ui.button(t.cancel()).clicked() {
-                            actions.push(Action::CancelModal);
-                        }
-                    });
+                if response.changed() {
+                    actions.push(Action::UpdateModalInput(input.clone()));
                 }
+                ui.add_space(8.0);
+                let primary = match &modal.kind {
+                    ModalKind::NewFolder => t.create(),
+                    _ => t.confirm(),
+                };
+                ui.horizontal(|ui| {
+                    if ui.button(primary).clicked() {
+                        actions.push(Action::ConfirmModal);
+                    }
+                    if ui.button(t.cancel()).clicked() {
+                        actions.push(Action::CancelModal);
+                    }
+                });
+            }
+            ModalKind::Delete(paths) => {
+                let first = paths
+                    .iter()
+                    .next()
+                    .and_then(|p| p.file_name())
+                    .map(|n| n.to_string_lossy().to_string());
+                ui.label(t.confirm_delete_msg(paths.len(), first.as_deref()));
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui.button(t.confirm()).clicked() {
+                        actions.push(Action::ConfirmModal);
+                    }
+                    if ui.button(t.cancel()).clicked() {
+                        actions.push(Action::CancelModal);
+                    }
+                });
             }
         });
 

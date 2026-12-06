@@ -1,13 +1,8 @@
-﻿#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Language {
+    #[default]
     Spanish,
     English,
-}
-
-impl Default for Language {
-    fn default() -> Self {
-        Language::Spanish
-    }
 }
 
 impl Language {
@@ -37,40 +32,76 @@ impl I18n {
     }
 
     pub fn back(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Atrás", Language::English => "Back" }
+        match self.lang {
+            Language::Spanish => "Atrás",
+            Language::English => "Back",
+        }
     }
     pub fn forward(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Adelante", Language::English => "Forward" }
+        match self.lang {
+            Language::Spanish => "Adelante",
+            Language::English => "Forward",
+        }
     }
     pub fn up(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Subir nivel", Language::English => "Up one level" }
+        match self.lang {
+            Language::Spanish => "Subir nivel",
+            Language::English => "Up one level",
+        }
     }
     pub fn refresh(&self) -> &'static str {
-        match self.lang { Language::Spanish => "🔄 Recalcular", Language::English => "🔄 Refresh" }
+        match self.lang {
+            Language::Spanish => "🔄 Recalcular",
+            Language::English => "🔄 Refresh",
+        }
     }
     pub fn name(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📝 Nombre", Language::English => "📝 Name" }
+        match self.lang {
+            Language::Spanish => "📝 Nombre",
+            Language::English => "📝 Name",
+        }
     }
     pub fn size(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📦 Tamaño", Language::English => "📦 Size" }
+        match self.lang {
+            Language::Spanish => "📦 Tamaño",
+            Language::English => "📦 Size",
+        }
     }
     pub fn type_label(&self) -> &'static str {
-        match self.lang { Language::Spanish => "🏷 Tipo", Language::English => "🏷 Type" }
+        match self.lang {
+            Language::Spanish => "🏷 Tipo",
+            Language::English => "🏷 Type",
+        }
     }
     pub fn right_panel(&self) -> &'static str {
-        match self.lang { Language::Spanish => "◧ Panel derecho", Language::English => "◧ Right panel" }
+        match self.lang {
+            Language::Spanish => "◧ Panel derecho",
+            Language::English => "◧ Right panel",
+        }
     }
     pub fn path(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Ruta:", Language::English => "Path:" }
+        match self.lang {
+            Language::Spanish => "Ruta:",
+            Language::English => "Path:",
+        }
     }
     pub fn this_folder(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📍 Esta carpeta", Language::English => "📍 This folder" }
+        match self.lang {
+            Language::Spanish => "📍 Esta carpeta",
+            Language::English => "📍 This folder",
+        }
     }
     pub fn subfolders(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📂 + Subcarpetas", Language::English => "📂 + Subfolders" }
+        match self.lang {
+            Language::Spanish => "📂 + Subcarpetas",
+            Language::English => "📂 + Subfolders",
+        }
     }
     pub fn whole_disk(&self) -> &'static str {
-        match self.lang { Language::Spanish => "💽 Todo el disco", Language::English => "💽 Whole disk" }
+        match self.lang {
+            Language::Spanish => "💽 Todo el disco",
+            Language::English => "💽 Whole disk",
+        }
     }
     pub fn search_placeholder(&self) -> &'static str {
         match self.lang {
@@ -79,10 +110,16 @@ impl I18n {
         }
     }
     pub fn search_subfolders(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Buscar en subcarpetas...", Language::English => "Search in subfolders..." }
+        match self.lang {
+            Language::Spanish => "Buscar en subcarpetas...",
+            Language::English => "Search in subfolders...",
+        }
     }
     pub fn search_disk(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Buscar en todo el disco...", Language::English => "Search whole disk..." }
+        match self.lang {
+            Language::Spanish => "Buscar en todo el disco...",
+            Language::English => "Search whole disk...",
+        }
     }
     pub fn found_count(&self, n: usize) -> String {
         match self.lang {
@@ -91,22 +128,40 @@ impl I18n {
         }
     }
     pub fn quick_access(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Accesos rápidos", Language::English => "Quick access" }
+        match self.lang {
+            Language::Spanish => "Accesos rápidos",
+            Language::English => "Quick access",
+        }
     }
     pub fn home(&self) -> &'static str {
-        match self.lang { Language::Spanish => "🏠 Usuario", Language::English => "🏠 Home" }
+        match self.lang {
+            Language::Spanish => "🏠 Usuario",
+            Language::English => "🏠 Home",
+        }
     }
     pub fn desktop(&self) -> &'static str {
-        match self.lang { Language::Spanish => "🖥 Escritorio", Language::English => "🖥 Desktop" }
+        match self.lang {
+            Language::Spanish => "🖥 Escritorio",
+            Language::English => "🖥 Desktop",
+        }
     }
     pub fn documents(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📄 Documentos", Language::English => "📄 Documents" }
+        match self.lang {
+            Language::Spanish => "📄 Documentos",
+            Language::English => "📄 Documents",
+        }
     }
     pub fn downloads(&self) -> &'static str {
-        match self.lang { Language::Spanish => "⬇ Descargas", Language::English => "⬇ Downloads" }
+        match self.lang {
+            Language::Spanish => "⬇ Descargas",
+            Language::English => "⬇ Downloads",
+        }
     }
     pub fn disks(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Discos", Language::English => "Disks" }
+        match self.lang {
+            Language::Spanish => "Discos",
+            Language::English => "Disks",
+        }
     }
     pub fn local_disk(&self, mount: &str) -> String {
         match self.lang {
@@ -127,7 +182,10 @@ impl I18n {
         }
     }
     pub fn active_filters(&self) -> &'static str {
-        match self.lang { Language::Spanish => "⚠ Filtros activos:", Language::English => "⚠ Active filters:" }
+        match self.lang {
+            Language::Spanish => "⚠ Filtros activos:",
+            Language::English => "⚠ Active filters:",
+        }
     }
     pub fn extension_filter(&self, ext: &str) -> String {
         match self.lang {
@@ -142,25 +200,46 @@ impl I18n {
         }
     }
     pub fn clear_all(&self) -> &'static str {
-        match self.lang { Language::Spanish => "✖ Limpiar todos", Language::English => "✖ Clear all" }
+        match self.lang {
+            Language::Spanish => "✖ Limpiar todos",
+            Language::English => "✖ Clear all",
+        }
     }
     pub fn col_name(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Nombre", Language::English => "Name" }
+        match self.lang {
+            Language::Spanish => "Nombre",
+            Language::English => "Name",
+        }
     }
     pub fn col_size(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Tamaño", Language::English => "Size" }
+        match self.lang {
+            Language::Spanish => "Tamaño",
+            Language::English => "Size",
+        }
     }
     pub fn col_type(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Tipo", Language::English => "Type" }
+        match self.lang {
+            Language::Spanish => "Tipo",
+            Language::English => "Type",
+        }
     }
     pub fn col_percent(&self) -> &'static str {
-        match self.lang { Language::Spanish => "% del total", Language::English => "% of total" }
+        match self.lang {
+            Language::Spanish => "% del total",
+            Language::English => "% of total",
+        }
     }
     pub fn open_location(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📂 Abrir ubicación del archivo", Language::English => "📂 Open file location" }
+        match self.lang {
+            Language::Spanish => "📂 Abrir ubicación del archivo",
+            Language::English => "📂 Open file location",
+        }
     }
     pub fn delete_to_trash(&self) -> &'static str {
-        match self.lang { Language::Spanish => "🗑 Enviar a la papelera", Language::English => "🗑 Move to trash" }
+        match self.lang {
+            Language::Spanish => "🗑 Enviar a la papelera",
+            Language::English => "🗑 Move to trash",
+        }
     }
     pub fn delete_n_to_trash(&self, n: usize) -> String {
         match self.lang {
@@ -170,15 +249,27 @@ impl I18n {
     }
     pub fn showing_items(&self, count: usize, size: &str, selected: usize) -> String {
         match self.lang {
-            Language::Spanish => format!("Mostrando {} elementos ({})  |  Seleccionados: {}", count, size, selected),
-            Language::English => format!("Showing {} items ({})  |  Selected: {}", count, size, selected),
+            Language::Spanish => format!(
+                "Mostrando {} elementos ({})  |  Seleccionados: {}",
+                count, size, selected
+            ),
+            Language::English => format!(
+                "Showing {} items ({})  |  Selected: {}",
+                count, size, selected
+            ),
         }
     }
     pub fn searching_disk(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Buscando en disco...", Language::English => "Searching disk..." }
+        match self.lang {
+            Language::Spanish => "Buscando en disco...",
+            Language::English => "Searching disk...",
+        }
     }
     pub fn analyzing_tree(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Analizando árbol...", Language::English => "Analyzing tree..." }
+        match self.lang {
+            Language::Spanish => "Analizando árbol...",
+            Language::English => "Analyzing tree...",
+        }
     }
     pub fn drive(&self, mount: &str) -> String {
         match self.lang {
@@ -187,22 +278,36 @@ impl I18n {
         }
     }
     pub fn preview(&self) -> &'static str {
-        match self.lang { Language::Spanish => "👁 Vista previa", Language::English => "👁 Preview" }
+        match self.lang {
+            Language::Spanish => "👁 Vista previa",
+            Language::English => "👁 Preview",
+        }
     }
     pub fn extensions(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📊 Extensiones", Language::English => "📊 Extensions" }
+        match self.lang {
+            Language::Spanish => "📊 Extensiones",
+            Language::English => "📊 Extensions",
+        }
     }
     pub fn preview_hint(&self) -> &'static str {
         match self.lang {
-            Language::Spanish => "Haz clic sobre cualquier archivo o carpeta para previsualizar su contenido.",
+            Language::Spanish => {
+                "Haz clic sobre cualquier archivo o carpeta para previsualizar su contenido."
+            }
             Language::English => "Click any file or folder to preview its contents.",
         }
     }
     pub fn loading_preview(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Cargando vista previa...", Language::English => "Loading preview..." }
+        match self.lang {
+            Language::Spanish => "Cargando vista previa...",
+            Language::English => "Loading preview...",
+        }
     }
     pub fn first_64kb(&self) -> &'static str {
-        match self.lang { Language::Spanish => "(Mostrando primeros 64 KB)", Language::English => "(Showing first 64 KB)" }
+        match self.lang {
+            Language::Spanish => "(Mostrando primeros 64 KB)",
+            Language::English => "(Showing first 64 KB)",
+        }
     }
     pub fn total_size(&self, size: &str) -> String {
         match self.lang {
@@ -223,16 +328,28 @@ impl I18n {
         }
     }
     pub fn hex_header(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Cabecera hexadecimal (256 B):", Language::English => "Hex header (256 B):" }
+        match self.lang {
+            Language::Spanish => "Cabecera hexadecimal (256 B):",
+            Language::English => "Hex header (256 B):",
+        }
     }
     pub fn remove_filter(&self) -> &'static str {
-        match self.lang { Language::Spanish => "✖ Quitar filtro", Language::English => "✖ Remove filter" }
+        match self.lang {
+            Language::Spanish => "✖ Quitar filtro",
+            Language::English => "✖ Remove filter",
+        }
     }
     pub fn no_files_analyzed(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Sin archivos analizados aún.", Language::English => "No files analyzed yet." }
+        match self.lang {
+            Language::Spanish => "Sin archivos analizados aún.",
+            Language::English => "No files analyzed yet.",
+        }
     }
     pub fn no_extension(&self) -> &'static str {
-        match self.lang { Language::Spanish => "(sin extensión)", Language::English => "(no extension)" }
+        match self.lang {
+            Language::Spanish => "(sin extensión)",
+            Language::English => "(no extension)",
+        }
     }
     pub fn files_count(&self, count: usize, pct: f32) -> String {
         match self.lang {
@@ -247,13 +364,22 @@ impl I18n {
         }
     }
     pub fn folder_label(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Carpeta de archivos", Language::English => "File folder" }
+        match self.lang {
+            Language::Spanish => "Carpeta de archivos",
+            Language::English => "File folder",
+        }
     }
     pub fn file_label(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Archivo", Language::English => "File" }
+        match self.lang {
+            Language::Spanish => "Archivo",
+            Language::English => "File",
+        }
     }
     pub fn application(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Aplicación", Language::English => "Application" }
+        match self.lang {
+            Language::Spanish => "Aplicación",
+            Language::English => "Application",
+        }
     }
     pub fn compressed(&self, ext: &str) -> String {
         match self.lang {
@@ -262,25 +388,46 @@ impl I18n {
         }
     }
     pub fn video(&self, ext: &str) -> String {
-        match self.lang { Language::Spanish => format!("Video ({})", ext), Language::English => format!("Video ({})", ext) }
+        match self.lang {
+            Language::Spanish => format!("Video ({})", ext),
+            Language::English => format!("Video ({})", ext),
+        }
     }
     pub fn audio(&self, ext: &str) -> String {
-        match self.lang { Language::Spanish => format!("Audio ({})", ext), Language::English => format!("Audio ({})", ext) }
+        match self.lang {
+            Language::Spanish => format!("Audio ({})", ext),
+            Language::English => format!("Audio ({})", ext),
+        }
     }
     pub fn image(&self, ext: &str) -> String {
-        match self.lang { Language::Spanish => format!("Imagen ({})", ext), Language::English => format!("Image ({})", ext) }
+        match self.lang {
+            Language::Spanish => format!("Imagen ({})", ext),
+            Language::English => format!("Image ({})", ext),
+        }
     }
     pub fn pdf(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Documento PDF", Language::English => "PDF document" }
+        match self.lang {
+            Language::Spanish => "Documento PDF",
+            Language::English => "PDF document",
+        }
     }
     pub fn word_doc(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Documento Word", Language::English => "Word document" }
+        match self.lang {
+            Language::Spanish => "Documento Word",
+            Language::English => "Word document",
+        }
     }
     pub fn spreadsheet(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Hoja de cálculo", Language::English => "Spreadsheet" }
+        match self.lang {
+            Language::Spanish => "Hoja de cálculo",
+            Language::English => "Spreadsheet",
+        }
     }
     pub fn text_doc(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Documento de texto", Language::English => "Text document" }
+        match self.lang {
+            Language::Spanish => "Documento de texto",
+            Language::English => "Text document",
+        }
     }
     pub fn source_code(&self, ext: &str) -> String {
         match self.lang {
@@ -362,42 +509,81 @@ impl I18n {
     }
     pub fn archive_entry_sizes(&self, uncompressed: &str, compressed: &str) -> String {
         match self.lang {
-            Language::Spanish => format!("Sin comprimir: {} · Comprimido: {}", uncompressed, compressed),
-            Language::English => format!("Uncompressed: {} · Compressed: {}", uncompressed, compressed),
+            Language::Spanish => format!(
+                "Sin comprimir: {} · Comprimido: {}",
+                uncompressed, compressed
+            ),
+            Language::English => format!(
+                "Uncompressed: {} · Compressed: {}",
+                uncompressed, compressed
+            ),
         }
     }
     pub fn modified(&self) -> &'static str {
-        match self.lang { Language::Spanish => "🕒 Fecha", Language::English => "🕒 Date" }
+        match self.lang {
+            Language::Spanish => "🕒 Fecha",
+            Language::English => "🕒 Date",
+        }
     }
     pub fn col_modified(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Modificado", Language::English => "Modified" }
+        match self.lang {
+            Language::Spanish => "Modificado",
+            Language::English => "Modified",
+        }
     }
     pub fn show_hidden(&self) -> &'static str {
-        match self.lang { Language::Spanish => "👁 Ocultos", Language::English => "👁 Hidden" }
+        match self.lang {
+            Language::Spanish => "👁 Ocultos",
+            Language::English => "👁 Hidden",
+        }
     }
     pub fn new_folder(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📁+ Nueva carpeta", Language::English => "📁+ New folder" }
+        match self.lang {
+            Language::Spanish => "📁+ Nueva carpeta",
+            Language::English => "📁+ New folder",
+        }
     }
     pub fn new_folder_title(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Nueva carpeta", Language::English => "New folder" }
+        match self.lang {
+            Language::Spanish => "Nueva carpeta",
+            Language::English => "New folder",
+        }
     }
     pub fn new_folder_default(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Nueva carpeta", Language::English => "New folder" }
+        match self.lang {
+            Language::Spanish => "Nueva carpeta",
+            Language::English => "New folder",
+        }
     }
     pub fn rename(&self) -> &'static str {
-        match self.lang { Language::Spanish => "✏ Renombrar", Language::English => "✏ Rename" }
+        match self.lang {
+            Language::Spanish => "✏ Renombrar",
+            Language::English => "✏ Rename",
+        }
     }
     pub fn rename_title(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Renombrar elemento", Language::English => "Rename item" }
+        match self.lang {
+            Language::Spanish => "Renombrar elemento",
+            Language::English => "Rename item",
+        }
     }
     pub fn copy(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📋 Copiar", Language::English => "📋 Copy" }
+        match self.lang {
+            Language::Spanish => "📋 Copiar",
+            Language::English => "📋 Copy",
+        }
     }
     pub fn cut(&self) -> &'static str {
-        match self.lang { Language::Spanish => "✂ Cortar", Language::English => "✂ Cut" }
+        match self.lang {
+            Language::Spanish => "✂ Cortar",
+            Language::English => "✂ Cut",
+        }
     }
     pub fn paste(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📌 Pegar aquí", Language::English => "📌 Paste here" }
+        match self.lang {
+            Language::Spanish => "📌 Pegar aquí",
+            Language::English => "📌 Paste here",
+        }
     }
     pub fn paste_n(&self, n: usize) -> String {
         match self.lang {
@@ -406,34 +592,61 @@ impl I18n {
         }
     }
     pub fn copy_path(&self) -> &'static str {
-        match self.lang { Language::Spanish => "🔗 Copiar ruta", Language::English => "🔗 Copy path" }
+        match self.lang {
+            Language::Spanish => "🔗 Copiar ruta",
+            Language::English => "🔗 Copy path",
+        }
     }
     pub fn compress_zip(&self) -> &'static str {
-        match self.lang { Language::Spanish => "🗜 Comprimir en ZIP", Language::English => "🗜 Compress to ZIP" }
+        match self.lang {
+            Language::Spanish => "🗜 Comprimir en ZIP",
+            Language::English => "🗜 Compress to ZIP",
+        }
     }
     pub fn extract_zip_here(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📦 Extraer ZIP en carpeta", Language::English => "📦 Extract ZIP to folder" }
+        match self.lang {
+            Language::Spanish => "📦 Extraer ZIP en carpeta",
+            Language::English => "📦 Extract ZIP to folder",
+        }
     }
     pub fn extract_all(&self) -> &'static str {
-        match self.lang { Language::Spanish => "📦 Extraer todo", Language::English => "📦 Extract all" }
+        match self.lang {
+            Language::Spanish => "📦 Extraer todo",
+            Language::English => "📦 Extract all",
+        }
     }
     pub fn extract_file(&self) -> &'static str {
-        match self.lang { Language::Spanish => "⬇ Extraer archivo", Language::English => "⬇ Extract file" }
+        match self.lang {
+            Language::Spanish => "⬇ Extraer archivo",
+            Language::English => "⬇ Extract file",
+        }
     }
     pub fn open_external(&self) -> &'static str {
-        match self.lang { Language::Spanish => "🚀 Abrir con sistema", Language::English => "🚀 Open with system" }
+        match self.lang {
+            Language::Spanish => "🚀 Abrir con sistema",
+            Language::English => "🚀 Open with system",
+        }
     }
     pub fn archive_filter_hint(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Filtrar dentro del ZIP...", Language::English => "Filter inside ZIP..." }
+        match self.lang {
+            Language::Spanish => "Filtrar dentro del ZIP...",
+            Language::English => "Filter inside ZIP...",
+        }
     }
     pub fn confirm_delete_title(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Confirmar eliminación", Language::English => "Confirm deletion" }
+        match self.lang {
+            Language::Spanish => "Confirmar eliminación",
+            Language::English => "Confirm deletion",
+        }
     }
     pub fn confirm_delete_msg(&self, count: usize, first_name: Option<&str>) -> String {
         match self.lang {
             Language::Spanish => {
                 if count == 1 {
-                    format!("¿Enviar '{}' a la papelera de reciclaje?", first_name.unwrap_or(""))
+                    format!(
+                        "¿Enviar '{}' a la papelera de reciclaje?",
+                        first_name.unwrap_or("")
+                    )
                 } else {
                     format!("¿Enviar {} elementos a la papelera de reciclaje?", count)
                 }
@@ -448,13 +661,22 @@ impl I18n {
         }
     }
     pub fn confirm(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Confirmar", Language::English => "Confirm" }
+        match self.lang {
+            Language::Spanish => "Confirmar",
+            Language::English => "Confirm",
+        }
     }
     pub fn create(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Crear", Language::English => "Create" }
+        match self.lang {
+            Language::Spanish => "Crear",
+            Language::English => "Create",
+        }
     }
     pub fn cancel(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Cancelar", Language::English => "Cancel" }
+        match self.lang {
+            Language::Spanish => "Cancelar",
+            Language::English => "Cancel",
+        }
     }
     pub fn invalid_name(&self) -> &'static str {
         match self.lang {
@@ -481,6 +703,9 @@ impl I18n {
         }
     }
     pub fn path_copied(&self) -> &'static str {
-        match self.lang { Language::Spanish => "Ruta copiada al portapapeles.", Language::English => "Path copied to clipboard." }
+        match self.lang {
+            Language::Spanish => "Ruta copiada al portapapeles.",
+            Language::English => "Path copied to clipboard.",
+        }
     }
 }

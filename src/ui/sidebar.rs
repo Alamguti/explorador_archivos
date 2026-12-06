@@ -1,4 +1,4 @@
-﻿use eframe::egui;
+use eframe::egui;
 use std::path::PathBuf;
 
 use crate::action::Action;
@@ -34,7 +34,10 @@ pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
     }
 
     for (name, path) in access {
-        if ui.selectable_label(state.current_path == path, name).clicked() {
+        if ui
+            .selectable_label(state.current_path == path, name)
+            .clicked()
+        {
             actions.push(Action::NavigateDirect(path));
         }
     }
@@ -47,20 +50,32 @@ pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
     for disk in &state.disks {
         let total = disk.total_bytes as f32;
         let used = disk.total_bytes.saturating_sub(disk.available_bytes);
-        let ratio = if total > 0.0 { (used as f32) / total } else { 0.0 };
+        let ratio = if total > 0.0 {
+            (used as f32) / total
+        } else {
+            0.0
+        };
         let mount = disk.mount_point.display().to_string();
         let shown = if mount == "/" {
             mount
         } else {
-            mount.trim_end_matches(|c| c == '\\' || c == '/').to_string()
+            mount.trim_end_matches(['\\', '/']).to_string()
         };
         let label = t.local_disk(&shown);
-        if ui.selectable_label(state.current_path.starts_with(&disk.mount_point), label).clicked() {
+        if ui
+            .selectable_label(state.current_path.starts_with(&disk.mount_point), label)
+            .clicked()
+        {
             actions.push(Action::NavigateDirect(disk.mount_point.clone()));
         }
-        ui.add(egui::ProgressBar::new(ratio).desired_width(ui.available_width()).text(
-            t.free_of(&format_size(disk.available_bytes), &format_size(disk.total_bytes))
-        ));
+        ui.add(
+            egui::ProgressBar::new(ratio)
+                .desired_width(ui.available_width())
+                .text(t.free_of(
+                    &format_size(disk.available_bytes),
+                    &format_size(disk.total_bytes),
+                )),
+        );
         ui.add_space(6.0);
     }
 

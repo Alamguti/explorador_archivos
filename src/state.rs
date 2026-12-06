@@ -1,4 +1,4 @@
-﻿use eframe::egui;
+use eframe::egui;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,7 +10,8 @@ use sysinfo::Disks;
 use crate::action::Action;
 use crate::fs::ops;
 use crate::fs::preview_loader::{
-    load_archive_entry_async, load_preview_async, ArchiveEntryContent, ArchiveEntryInfo, PreviewResult,
+    load_archive_entry_async, load_preview_async, ArchiveEntryContent, ArchiveEntryInfo,
+    PreviewResult,
 };
 use crate::fs::scanner as scanner_mod;
 use crate::fs::search::{parse_min_size, search_recursive};
@@ -39,11 +40,30 @@ pub enum RightTab {
 }
 
 pub enum ArchiveEntryPreview {
-    Loading { name: String },
-    Text { name: String, content: String, truncated: bool },
-    Image { name: String, size_bytes: u64, width: u32, height: u32, texture: egui::TextureHandle },
-    Binary { name: String, size_bytes: u64, hex_header: String },
-    Error { name: String, message: String },
+    Loading {
+        name: String,
+    },
+    Text {
+        name: String,
+        content: String,
+        truncated: bool,
+    },
+    Image {
+        name: String,
+        size_bytes: u64,
+        width: u32,
+        height: u32,
+        texture: egui::TextureHandle,
+    },
+    Binary {
+        name: String,
+        size_bytes: u64,
+        hex_header: String,
+    },
+    Error {
+        name: String,
+        message: String,
+    },
 }
 
 pub struct ArchivePreview {
@@ -58,10 +78,28 @@ pub struct ArchivePreview {
 pub enum PreviewContent {
     Empty,
     Loading,
-    Text { name: String, content: String, truncated: bool },
-    Image { name: String, size_bytes: u64, width: u32, height: u32, texture: egui::TextureHandle },
-    Folder { name: String, total_bytes: u64, type_count: usize },
-    Binary { name: String, size_bytes: u64, hex_header: String },
+    Text {
+        name: String,
+        content: String,
+        truncated: bool,
+    },
+    Image {
+        name: String,
+        size_bytes: u64,
+        width: u32,
+        height: u32,
+        texture: egui::TextureHandle,
+    },
+    Folder {
+        name: String,
+        total_bytes: u64,
+        type_count: usize,
+    },
+    Binary {
+        name: String,
+        size_bytes: u64,
+        hex_header: String,
+    },
     Archive(ArchivePreview),
     Error(String),
 }
@@ -237,9 +275,15 @@ impl AppState {
                     let _ = open::that(&item.path);
                 }
             }
-            Action::OpenArchiveEntry { archive_path, entry_index, entry_name } => {
+            Action::OpenArchiveEntry {
+                archive_path,
+                entry_index,
+                entry_name,
+            } => {
                 if let PreviewContent::Archive(archive) = &mut self.preview {
-                    archive.selected = Some(ArchiveEntryPreview::Loading { name: entry_name.clone() });
+                    archive.selected = Some(ArchiveEntryPreview::Loading {
+                        name: entry_name.clone(),
+                    });
                 }
                 let (tx, rx) = mpsc::channel();
                 self.preview_rx = Some(rx);
@@ -291,12 +335,18 @@ impl AppState {
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_default();
                 self.error_message = None;
-                self.modal = Some(ModalState { kind: ModalKind::Rename(path), input: name });
+                self.modal = Some(ModalState {
+                    kind: ModalKind::Rename(path),
+                    input: name,
+                });
             }
             Action::PromptDelete(paths) => {
                 if !paths.is_empty() {
                     self.error_message = None;
-                    self.modal = Some(ModalState { kind: ModalKind::Delete(paths), input: String::new() });
+                    self.modal = Some(ModalState {
+                        kind: ModalKind::Delete(paths),
+                        input: String::new(),
+                    });
                 }
             }
             Action::UpdateModalInput(text) => {
@@ -308,20 +358,31 @@ impl AppState {
             Action::CancelModal => self.modal = None,
             Action::CompressToZip(paths) => self.start_compress(paths),
             Action::ExtractZipAll(zip_path) => self.start_extract_all(zip_path),
-            Action::ExtractZipEntry { archive_path, entry_index } => {
-                self.start_extract_entry(archive_path, entry_index)
-            }
-            Action::OpenZipEntryExternal { archive_path, entry_index } => {
-                self.start_open_zip_entry(archive_path, entry_index)
-            }
+            Action::ExtractZipEntry {
+                archive_path,
+                entry_index,
+            } => self.start_extract_entry(archive_path, entry_index),
+            Action::OpenZipEntryExternal {
+                archive_path,
+                entry_index,
+            } => self.start_open_zip_entry(archive_path, entry_index),
             Action::UpdateArchiveFilter(text) => self.archive_filter = text,
             Action::SetExtensionFilter(ext) => self.extension_filter = ext,
-            Action::ClearFilters => { self.extension_filter = None; self.search_text.clear(); self.run_global_search(); }
+            Action::ClearFilters => {
+                self.extension_filter = None;
+                self.search_text.clear();
+                self.run_global_search();
+            }
             Action::ChangeSearch(text) => {
                 self.search_text = text;
-                if self.search_scope != SearchScope::CurrentFolder { self.run_global_search(); }
+                if self.search_scope != SearchScope::CurrentFolder {
+                    self.run_global_search();
+                }
             }
-            Action::ChangeSearchScope(scope) => { self.search_scope = scope; self.run_global_search(); }
+            Action::ChangeSearchScope(scope) => {
+                self.search_scope = scope;
+                self.run_global_search();
+            }
             Action::ForceRecalc => self.force_recalc(),
             Action::ToggleRightPanel => self.show_right_panel = !self.show_right_panel,
             Action::ChangeRightTab(tab) => self.right_tab = tab,
@@ -335,7 +396,11 @@ impl AppState {
                 }
             }
             Action::SelectAll => {
-                self.selected = self.visible_items().into_iter().map(|i| i.path.clone()).collect();
+                self.selected = self
+                    .visible_items()
+                    .into_iter()
+                    .map(|i| i.path.clone())
+                    .collect();
             }
             Action::Escape => {
                 if self.modal.is_some() {
@@ -351,16 +416,26 @@ impl AppState {
             Action::DeleteSelected => {
                 let paths = self.selected_paths();
                 if !paths.is_empty() {
-                    self.modal = Some(ModalState { kind: ModalKind::Delete(paths), input: String::new() });
+                    self.modal = Some(ModalState {
+                        kind: ModalKind::Delete(paths),
+                        input: String::new(),
+                    });
                 }
             }
             Action::FocusSearch => self.focus_search = true,
             Action::ToggleLanguage => {
-                self.lang = match self.lang { Language::Spanish => Language::English, Language::English => Language::Spanish };
+                self.lang = match self.lang {
+                    Language::Spanish => Language::English,
+                    Language::English => Language::Spanish,
+                };
                 // refresh kind labels for current entries/results
                 let i18n = self.i18n();
-                for item in &mut self.entries { item.kind_label = fs::classify_kind(item.is_dir, &item.extension, &i18n); }
-                for item in &mut self.global_results { item.kind_label = fs::classify_kind(item.is_dir, &item.extension, &i18n); }
+                for item in &mut self.entries {
+                    item.kind_label = fs::classify_kind(item.is_dir, &item.extension, &i18n);
+                }
+                for item in &mut self.global_results {
+                    item.kind_label = fs::classify_kind(item.is_dir, &item.extension, &i18n);
+                }
                 if let Some(modal) = &mut self.modal {
                     if matches!(modal.kind, ModalKind::NewFolder)
                         && (modal.input == "Nueva carpeta" || modal.input == "New folder")
@@ -383,46 +458,73 @@ impl AppState {
                     Ok((path, result)) => {
                         let root_total = result.folder_sizes.get(&path).cloned().unwrap_or(0);
                         self.size_cache.insert(path, root_total);
-                        for (k, v) in result.folder_sizes { self.size_cache.insert(k, v); }
-                        for (folder, map) in result.extensions_by_folder { self.ext_cache.insert(folder, map); }
+                        for (k, v) in result.folder_sizes {
+                            self.size_cache.insert(k, v);
+                        }
+                        for (folder, map) in result.extensions_by_folder {
+                            self.ext_cache.insert(folder, map);
+                        }
                         scans_received += 1;
                     }
                     Err(mpsc::TryRecvError::Empty) => break,
-                    Err(mpsc::TryRecvError::Disconnected) => { scan_done = true; break; }
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        scan_done = true;
+                        break;
+                    }
                 }
             }
         }
         if scans_received > 0 {
             for item in &mut self.entries {
                 if item.is_dir {
-                    if let Some(&b) = self.size_cache.get(&item.path) { item.size_bytes = b; }
+                    if let Some(&b) = self.size_cache.get(&item.path) {
+                        item.size_bytes = b;
+                    }
                 }
             }
             self.apply_sort();
             ctx.request_repaint();
         }
-        if scan_done { self.calculating = false; self.scan_rx = None; }
+        if scan_done {
+            self.calculating = false;
+            self.scan_rx = None;
+        }
 
         // global search results
         let mut new_results = false;
         if let Some(rx) = &self.search_rx {
             for _ in 0..100 {
                 match rx.try_recv() {
-                    Ok(item) => { self.global_results.push(item); new_results = true; }
+                    Ok(item) => {
+                        self.global_results.push(item);
+                        new_results = true;
+                    }
                     Err(mpsc::TryRecvError::Empty) => break,
-                    Err(mpsc::TryRecvError::Disconnected) => { self.searching = false; self.search_rx = None; break; }
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        self.searching = false;
+                        self.search_rx = None;
+                        break;
+                    }
                 }
             }
         }
-        if new_results { self.apply_sort(); ctx.request_repaint(); }
+        if new_results {
+            self.apply_sort();
+            ctx.request_repaint();
+        }
 
         // background zip operations
         let mut zip_result: Option<ZipOpResult> = None;
         if let Some(rx) = &self.zip_op_rx {
             match rx.try_recv() {
-                Ok(result) => { zip_result = Some(result); self.zip_op_rx = None; }
+                Ok(result) => {
+                    zip_result = Some(result);
+                    self.zip_op_rx = None;
+                }
                 Err(mpsc::TryRecvError::Empty) => {}
-                Err(mpsc::TryRecvError::Disconnected) => { self.zip_op_rx = None; }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.zip_op_rx = None;
+                }
             }
         }
         if let Some(result) = zip_result {
@@ -439,18 +541,56 @@ impl AppState {
         if let Some(rx) = &self.preview_rx {
             if let Ok(result) = rx.try_recv() {
                 match result {
-                    PreviewResult::Text { name, content, truncated } => {
-                        self.preview = PreviewContent::Text { name, content, truncated };
+                    PreviewResult::Text {
+                        name,
+                        content,
+                        truncated,
+                    } => {
+                        self.preview = PreviewContent::Text {
+                            name,
+                            content,
+                            truncated,
+                        };
                     }
-                    PreviewResult::Binary { name, size_bytes, hex_header } => {
-                        self.preview = PreviewContent::Binary { name, size_bytes, hex_header };
+                    PreviewResult::Binary {
+                        name,
+                        size_bytes,
+                        hex_header,
+                    } => {
+                        self.preview = PreviewContent::Binary {
+                            name,
+                            size_bytes,
+                            hex_header,
+                        };
                     }
                     PreviewResult::Error(e) => self.preview = PreviewContent::Error(e),
-                    PreviewResult::ImageRaw { name, size_bytes, width, height, color_image } => {
-                        let texture = ctx.load_texture(format!("preview_{}", name), color_image, egui::TextureOptions::LINEAR);
-                        self.preview = PreviewContent::Image { name, size_bytes, width, height, texture };
+                    PreviewResult::ImageRaw {
+                        name,
+                        size_bytes,
+                        width,
+                        height,
+                        color_image,
+                    } => {
+                        let texture = ctx.load_texture(
+                            format!("preview_{}", name),
+                            color_image,
+                            egui::TextureOptions::LINEAR,
+                        );
+                        self.preview = PreviewContent::Image {
+                            name,
+                            size_bytes,
+                            width,
+                            height,
+                            texture,
+                        };
                     }
-                    PreviewResult::Archive { path, name, size_bytes, entries, truncated } => {
+                    PreviewResult::Archive {
+                        path,
+                        name,
+                        size_bytes,
+                        entries,
+                        truncated,
+                    } => {
                         self.preview = PreviewContent::Archive(ArchivePreview {
                             path,
                             name,
@@ -460,26 +600,58 @@ impl AppState {
                             selected: None,
                         });
                     }
-                    PreviewResult::ArchiveEntry { archive_path, entry_index, entry_name, content } => {
+                    PreviewResult::ArchiveEntry {
+                        archive_path,
+                        entry_index,
+                        entry_name,
+                        content,
+                    } => {
                         if let PreviewContent::Archive(archive) = &mut self.preview {
                             if archive.path == archive_path {
                                 let selected = match content {
                                     ArchiveEntryContent::Text { content, truncated } => {
-                                        ArchiveEntryPreview::Text { name: entry_name, content, truncated }
+                                        ArchiveEntryPreview::Text {
+                                            name: entry_name,
+                                            content,
+                                            truncated,
+                                        }
                                     }
-                                    ArchiveEntryContent::Binary { size_bytes, hex_header } => {
-                                        ArchiveEntryPreview::Binary { name: entry_name, size_bytes, hex_header }
-                                    }
+                                    ArchiveEntryContent::Binary {
+                                        size_bytes,
+                                        hex_header,
+                                    } => ArchiveEntryPreview::Binary {
+                                        name: entry_name,
+                                        size_bytes,
+                                        hex_header,
+                                    },
                                     ArchiveEntryContent::Error(message) => {
-                                        ArchiveEntryPreview::Error { name: entry_name, message }
+                                        ArchiveEntryPreview::Error {
+                                            name: entry_name,
+                                            message,
+                                        }
                                     }
-                                    ArchiveEntryContent::Image { size_bytes, width, height, color_image } => {
+                                    ArchiveEntryContent::Image {
+                                        size_bytes,
+                                        width,
+                                        height,
+                                        color_image,
+                                    } => {
                                         let texture = ctx.load_texture(
-                                            format!("archive_{}_{}", archive_path.display(), entry_index),
+                                            format!(
+                                                "archive_{}_{}",
+                                                archive_path.display(),
+                                                entry_index
+                                            ),
                                             color_image,
                                             egui::TextureOptions::LINEAR,
                                         );
-                                        ArchiveEntryPreview::Image { name: entry_name, size_bytes, width, height, texture }
+                                        ArchiveEntryPreview::Image {
+                                            name: entry_name,
+                                            size_bytes,
+                                            width,
+                                            height,
+                                            texture,
+                                        }
                                     }
                                 };
                                 archive.selected = Some(selected);
@@ -492,16 +664,21 @@ impl AppState {
             }
         }
 
-        if self.calculating || self.searching { ctx.request_repaint(); }
+        if self.calculating || self.searching {
+            ctx.request_repaint();
+        }
     }
 
     fn read_disks() -> Vec<DiskInfo> {
         let disks = Disks::new_with_refreshed_list();
-        disks.iter().map(|d| DiskInfo {
-            mount_point: d.mount_point().to_path_buf(),
-            total_bytes: d.total_space(),
-            available_bytes: d.available_space(),
-        }).collect()
+        disks
+            .iter()
+            .map(|d| DiskInfo {
+                mount_point: d.mount_point().to_path_buf(),
+                total_bytes: d.total_space(),
+                available_bytes: d.available_space(),
+            })
+            .collect()
     }
 
     fn apply_sort(&mut self) {
@@ -517,11 +694,21 @@ impl AppState {
                         .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
                     SortMode::Modified => a.modified.cmp(&b.modified),
                 };
-                dir_order.then_with(|| if descending { value_order.reverse() } else { value_order })
+                dir_order.then_with(|| {
+                    if descending {
+                        value_order.reverse()
+                    } else {
+                        value_order
+                    }
+                })
             });
         }
         sort(&mut self.entries, self.sort_mode, self.sort_descending);
-        sort(&mut self.global_results, self.sort_mode, self.sort_descending);
+        sort(
+            &mut self.global_results,
+            self.sort_mode,
+            self.sort_descending,
+        );
     }
 
     fn navigate_to(&mut self, new_path: PathBuf, push_history: bool) {
@@ -534,7 +721,9 @@ impl AppState {
                 }
                 for item in &mut items {
                     if item.is_dir {
-                        if let Some(&cached) = self.size_cache.get(&item.path) { item.size_bytes = cached; }
+                        if let Some(&cached) = self.size_cache.get(&item.path) {
+                            item.size_bytes = cached;
+                        }
                     }
                 }
                 self.current_path = new_path.clone();
@@ -547,7 +736,9 @@ impl AppState {
                 self.error_message = None;
                 self.apply_sort();
                 self.start_scan();
-                if self.search_scope == SearchScope::Subfolders && !self.search_text.trim().is_empty() {
+                if self.search_scope == SearchScope::Subfolders
+                    && !self.search_text.trim().is_empty()
+                {
                     self.run_global_search();
                 }
             }
@@ -583,14 +774,22 @@ impl AppState {
                 if let (Some(a), Some(b)) = (a, b) {
                     let (start, end) = if a <= b { (a, b) } else { (b, a) };
                     self.selected.clear();
-                    for e in &visible[start..=end] { self.selected.insert(e.path.clone()); }
+                    for e in &visible[start..=end] {
+                        self.selected.insert(e.path.clone());
+                    }
                     self.request_preview(item);
                 }
             } else {
-                self.selected.clear(); self.selected.insert(item.path.clone()); self.selection_anchor = Some(item.path.clone()); self.request_preview(item);
+                self.selected.clear();
+                self.selected.insert(item.path.clone());
+                self.selection_anchor = Some(item.path.clone());
+                self.request_preview(item);
             }
         } else {
-            self.selected.clear(); self.selected.insert(item.path.clone()); self.selection_anchor = Some(item.path.clone()); self.request_preview(item);
+            self.selected.clear();
+            self.selected.insert(item.path.clone());
+            self.selection_anchor = Some(item.path.clone());
+            self.request_preview(item);
         }
     }
 
@@ -606,7 +805,13 @@ impl AppState {
             .and_then(|p| visible.iter().position(|i| &i.path == p));
         let new_index = match current {
             Some(index) => (index as i32 + delta).clamp(0, visible.len() as i32 - 1) as usize,
-            None => if delta < 0 { visible.len() - 1 } else { 0 },
+            None => {
+                if delta < 0 {
+                    visible.len() - 1
+                } else {
+                    0
+                }
+            }
         };
         let item = visible[new_index].clone();
         self.selected.clear();
@@ -622,7 +827,11 @@ impl AppState {
         if item.is_dir {
             let total = *self.size_cache.get(&item.path).unwrap_or(&item.size_bytes);
             let type_count = self.ext_cache.get(&item.path).map(|m| m.len()).unwrap_or(0);
-            self.preview = PreviewContent::Folder { name: item.name.clone(), total_bytes: total, type_count };
+            self.preview = PreviewContent::Folder {
+                name: item.name.clone(),
+                total_bytes: total,
+                type_count,
+            };
             self.preview_rx = None;
             return;
         }
@@ -633,13 +842,20 @@ impl AppState {
     }
 
     fn run_global_search(&mut self) {
-        if let Some(flag) = self.search_cancel.take() { flag.store(true, Ordering::Relaxed); }
+        if let Some(flag) = self.search_cancel.take() {
+            flag.store(true, Ordering::Relaxed);
+        }
         self.global_results.clear();
         if self.search_scope == SearchScope::CurrentFolder || self.search_text.trim().is_empty() {
-            self.searching = false; self.search_rx = None; return;
+            self.searching = false;
+            self.search_rx = None;
+            return;
         }
         let root = match self.search_scope {
-            SearchScope::WholeDisk => self.current_disk().map(|d| d.mount_point.clone()).unwrap_or_else(|| self.current_path.clone()),
+            SearchScope::WholeDisk => self
+                .current_disk()
+                .map(|d| d.mount_point.clone())
+                .unwrap_or_else(|| self.current_path.clone()),
             _ => self.current_path.clone(),
         };
         let (tx, rx) = mpsc::channel();
@@ -649,14 +865,23 @@ impl AppState {
         self.searching = true;
         let query = self.search_text.clone();
         let i18n = self.i18n();
-        thread::spawn(move || { search_recursive(root, query, tx, cancel, i18n); });
+        thread::spawn(move || {
+            search_recursive(root, query, tx, cancel, i18n);
+        });
     }
 
     fn start_scan(&mut self) {
-        let pending: Vec<PathBuf> = self.entries.iter()
+        let pending: Vec<PathBuf> = self
+            .entries
+            .iter()
             .filter(|i| i.is_dir && !self.size_cache.contains_key(&i.path))
-            .map(|i| i.path.clone()).collect();
-        if pending.is_empty() { self.calculating = false; self.scan_rx = None; return; }
+            .map(|i| i.path.clone())
+            .collect();
+        if pending.is_empty() {
+            self.calculating = false;
+            self.scan_rx = None;
+            return;
+        }
         let (tx, rx) = mpsc::channel();
         self.scan_rx = Some(rx);
         self.calculating = true;
@@ -664,7 +889,9 @@ impl AppState {
         thread::spawn(move || {
             for path in pending {
                 let result = scanner_mod::compute_tree(&path, &no_ext);
-                if tx.send((path, result)).is_err() { break; }
+                if tx.send((path, result)).is_err() {
+                    break;
+                }
             }
         });
     }
@@ -680,18 +907,30 @@ impl AppState {
     fn invalidate_ancestors(&mut self, modified: &std::path::Path) {
         self.size_cache.retain(|p, _| !p.starts_with(modified));
         self.ext_cache.retain(|p, _| !p.starts_with(modified));
-        for a in modified.ancestors() { self.size_cache.remove(a); self.ext_cache.remove(a); }
+        for a in modified.ancestors() {
+            self.size_cache.remove(a);
+            self.ext_cache.remove(a);
+        }
     }
 
     pub fn current_disk(&self) -> Option<&DiskInfo> {
-        self.disks.iter().filter(|d| self.current_path.starts_with(&d.mount_point)).max_by_key(|d| d.mount_point.as_os_str().len())
+        self.disks
+            .iter()
+            .filter(|d| self.current_path.starts_with(&d.mount_point))
+            .max_by_key(|d| d.mount_point.as_os_str().len())
     }
 
     pub fn visible_items(&self) -> Vec<&FileItem> {
         if self.is_global_search_mode() {
-            self.global_results.iter().filter(|i| self.matches_filters(i)).collect()
+            self.global_results
+                .iter()
+                .filter(|i| self.matches_filters(i))
+                .collect()
         } else {
-            self.entries.iter().filter(|i| self.matches_filters(i)).collect()
+            self.entries
+                .iter()
+                .filter(|i| self.matches_filters(i))
+                .collect()
         }
     }
 
@@ -707,30 +946,57 @@ impl AppState {
         }
         if let Some(ref ext_filter) = self.extension_filter {
             if !item.is_dir {
-                let item_ext = if item.extension.is_empty() { self.i18n().no_extension() } else { item.extension.as_str() };
+                let item_ext = if item.extension.is_empty() {
+                    self.i18n().no_extension()
+                } else {
+                    item.extension.as_str()
+                };
                 // compare against stored key (which may be localized "(sin extensión)" / "(no extension)")
                 let no_ext_es = "(sin extensión)";
                 let no_ext_en = "(no extension)";
                 let filter_is_no_ext = ext_filter == no_ext_es || ext_filter == no_ext_en;
                 let item_is_no_ext = item_ext == no_ext_es || item_ext == no_ext_en;
                 if filter_is_no_ext {
-                    if !item_is_no_ext { return false; }
+                    if !item_is_no_ext {
+                        return false;
+                    }
                 } else if item_ext != ext_filter {
                     return false;
                 }
             }
         }
-        if self.search_scope != SearchScope::CurrentFolder { return true; }
+        if self.search_scope != SearchScope::CurrentFolder {
+            return true;
+        }
         let q = self.search_text.trim().to_lowercase();
-        if q.is_empty() { return true; }
+        if q.is_empty() {
+            return true;
+        }
         for token in q.split_whitespace() {
             if token.starts_with('>') {
-                if let Some(min) = parse_min_size(token) { if item.size_bytes < min { return false; } continue; }
+                if let Some(min) = parse_min_size(token) {
+                    if item.size_bytes < min {
+                        return false;
+                    }
+                    continue;
+                }
             }
-            if let Some(ext_q) = token.strip_prefix("ext:").or_else(|| token.strip_prefix('.')) {
-                if !ext_q.is_empty() { if item.is_dir || !item.extension.contains(ext_q) { return false; } continue; }
+            if let Some(ext_q) = token
+                .strip_prefix("ext:")
+                .or_else(|| token.strip_prefix('.'))
+            {
+                if !ext_q.is_empty() {
+                    if item.is_dir || !item.extension.contains(ext_q) {
+                        return false;
+                    }
+                    continue;
+                }
             }
-            if !item.name.to_lowercase().contains(token) && !item.kind_label.to_lowercase().contains(token) { return false; }
+            if !item.name.to_lowercase().contains(token)
+                && !item.kind_label.to_lowercase().contains(token)
+            {
+                return false;
+            }
         }
         true
     }
@@ -749,18 +1015,32 @@ impl AppState {
             if item.is_dir {
                 if let Some(map) = self.ext_cache.get(&item.path) {
                     for (ext, st) in map {
-                        let e = acc.entry(ext.clone()).or_insert_with(|| ExtensionStat { extension: ext.clone(), count: 0, total_bytes: 0 });
-                        e.count += st.count; e.total_bytes += st.total_bytes;
+                        let e = acc.entry(ext.clone()).or_insert_with(|| ExtensionStat {
+                            extension: ext.clone(),
+                            count: 0,
+                            total_bytes: 0,
+                        });
+                        e.count += st.count;
+                        e.total_bytes += st.total_bytes;
                     }
                 }
             } else {
-                let ext = if item.extension.is_empty() { no_ext.clone() } else { item.extension.clone() };
-                let e = acc.entry(ext.clone()).or_insert_with(|| ExtensionStat { extension: ext, count: 0, total_bytes: 0 });
-                e.count += 1; e.total_bytes += item.size_bytes;
+                let ext = if item.extension.is_empty() {
+                    no_ext.clone()
+                } else {
+                    item.extension.clone()
+                };
+                let e = acc.entry(ext.clone()).or_insert_with(|| ExtensionStat {
+                    extension: ext,
+                    count: 0,
+                    total_bytes: 0,
+                });
+                e.count += 1;
+                e.total_bytes += item.size_bytes;
             }
         }
         let mut list: Vec<ExtensionStat> = acc.into_values().collect();
-        list.sort_by(|a, b| b.total_bytes.cmp(&a.total_bytes));
+        list.sort_by_key(|s| std::cmp::Reverse(s.total_bytes));
         list
     }
 
@@ -812,19 +1092,17 @@ impl AppState {
                     }
                 }
             }
-            ModalKind::Rename(path) => {
-                match ops::rename_item(path, &modal.input, &i18n) {
-                    Ok(_) => {
-                        let current = self.current_path.clone();
-                        self.navigate_to(current, false);
-                        self.info_message = Some(i18n.rename_title().to_string());
-                    }
-                    Err(err) => {
-                        self.error_message = Some(err);
-                        self.modal = Some(modal);
-                    }
+            ModalKind::Rename(path) => match ops::rename_item(path, &modal.input, &i18n) {
+                Ok(_) => {
+                    let current = self.current_path.clone();
+                    self.navigate_to(current, false);
+                    self.info_message = Some(i18n.rename_title().to_string());
                 }
-            }
+                Err(err) => {
+                    self.error_message = Some(err);
+                    self.modal = Some(modal);
+                }
+            },
             ModalKind::Delete(paths) => {
                 self.delete_items(paths.clone());
             }
@@ -881,21 +1159,34 @@ impl AppState {
             match ops::extract_zip_entry_to_temp(&archive_path, entry_index, &i18n) {
                 Ok(path) => {
                     let _ = open::that(&path);
-                    let _ = tx.send(ZipOpResult::Info(i18n.extracted_to(&path.to_string_lossy())));
+                    let _ = tx.send(ZipOpResult::Info(
+                        i18n.extracted_to(&path.to_string_lossy()),
+                    ));
                 }
-                Err(err) => { let _ = tx.send(ZipOpResult::Error(err)); }
+                Err(err) => {
+                    let _ = tx.send(ZipOpResult::Error(err));
+                }
             }
         });
     }
 
     fn delete_items(&mut self, paths: Vec<PathBuf>) {
-        if paths.is_empty() { return; }
+        if paths.is_empty() {
+            return;
+        }
         let i18n = self.i18n();
         let mut first_error = None;
         for path in &paths {
             match fs::send_to_trash(path, &i18n) {
-                Ok(()) => { self.invalidate_ancestors(path); self.global_results.retain(|i| &i.path != path); }
-                Err(e) => { if first_error.is_none() { first_error = Some(e); } }
+                Ok(()) => {
+                    self.invalidate_ancestors(path);
+                    self.global_results.retain(|i| &i.path != path);
+                }
+                Err(e) => {
+                    if first_error.is_none() {
+                        first_error = Some(e);
+                    }
+                }
             }
         }
         self.selected.clear();
@@ -1015,16 +1306,34 @@ mod tests {
         assert_eq!(summary[0].total_bytes, 2048);
 
         state.apply(Action::SetExtensionFilter(Some("zip".to_string())), &ctx);
-        let visible: Vec<&str> = state.entries.iter().filter(|i| state.matches_filters(i)).map(|i| i.name.as_str()).collect();
+        let visible: Vec<&str> = state
+            .entries
+            .iter()
+            .filter(|i| state.matches_filters(i))
+            .map(|i| i.name.as_str())
+            .collect();
         assert_eq!(visible, vec!["big.zip"]);
 
-        state.apply(Action::SetExtensionFilter(Some("(sin extensión)".to_string())), &ctx);
-        let no_ext_visible: Vec<&str> = state.entries.iter().filter(|i| state.matches_filters(i)).map(|i| i.name.as_str()).collect();
+        state.apply(
+            Action::SetExtensionFilter(Some("(sin extensión)".to_string())),
+            &ctx,
+        );
+        let no_ext_visible: Vec<&str> = state
+            .entries
+            .iter()
+            .filter(|i| state.matches_filters(i))
+            .map(|i| i.name.as_str())
+            .collect();
         assert_eq!(no_ext_visible, vec!["README"]);
 
         state.apply(Action::SetExtensionFilter(None), &ctx);
         state.apply(Action::ChangeSearch(">1kb ext:zip".to_string()), &ctx);
-        let query_visible: Vec<&str> = state.entries.iter().filter(|i| state.matches_filters(i)).map(|i| i.name.as_str()).collect();
+        let query_visible: Vec<&str> = state
+            .entries
+            .iter()
+            .filter(|i| state.matches_filters(i))
+            .map(|i| i.name.as_str())
+            .collect();
         assert_eq!(query_visible, vec!["big.zip"]);
     }
 
@@ -1052,7 +1361,10 @@ mod tests {
         assert_eq!(state.lang, Language::Spanish);
         state.apply(Action::ToggleLanguage, &ctx);
         assert_eq!(state.lang, Language::English);
-        assert_eq!(state.entries[0].kind_label, I18n::new(Language::English).source_code("RS"));
+        assert_eq!(
+            state.entries[0].kind_label,
+            I18n::new(Language::English).source_code("RS")
+        );
     }
 
     #[test]
@@ -1063,7 +1375,8 @@ mod tests {
         {
             let file = std::fs::File::create(&zip_path).unwrap();
             let mut zip = zip::ZipWriter::new(file);
-            zip.start_file("msg.txt", zip::write::SimpleFileOptions::default()).unwrap();
+            zip.start_file("msg.txt", zip::write::SimpleFileOptions::default())
+                .unwrap();
             std::io::Write::write_all(&mut zip, b"inside").unwrap();
             zip.finish().unwrap();
         }
@@ -1106,7 +1419,11 @@ mod tests {
 
         match &state.preview {
             PreviewContent::Archive(a) => match &a.selected {
-                Some(ArchiveEntryPreview::Text { name, content, truncated }) => {
+                Some(ArchiveEntryPreview::Text {
+                    name,
+                    content,
+                    truncated,
+                }) => {
                     assert_eq!(name, "msg.txt");
                     assert_eq!(content, "inside");
                     assert!(!truncated);
@@ -1143,7 +1460,10 @@ mod tests {
         assert!(!root.join("file.txt").exists());
         assert!(root.join("renombrado.txt").is_file());
 
-        state.apply(Action::PromptDelete(vec![root.join("renombrado.txt")]), &ctx);
+        state.apply(
+            Action::PromptDelete(vec![root.join("renombrado.txt")]),
+            &ctx,
+        );
         assert!(state.modal.is_some());
         state.apply(Action::ConfirmModal, &ctx);
         assert!(!root.join("renombrado.txt").exists());

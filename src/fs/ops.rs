@@ -25,7 +25,10 @@ pub fn unique_path(dest_dir: &Path, desired_name: &str) -> PathBuf {
     }
 
     let path = Path::new(desired_name);
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(desired_name);
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(desired_name);
     let ext = path.extension().and_then(|e| e.to_str());
 
     for n in 1..10_000 {
@@ -174,7 +177,11 @@ pub fn create_zip_from_items(
                     continue;
                 }
                 if entry.file_type().is_dir() {
-                    let dir_name = if rel.ends_with('/') { rel } else { format!("{}/", rel) };
+                    let dir_name = if rel.ends_with('/') {
+                        rel
+                    } else {
+                        format!("{}/", rel)
+                    };
                     writer
                         .add_directory(dir_name, options)
                         .map_err(|e| i18n.op_error(&e.to_string()))?;
@@ -199,7 +206,11 @@ pub fn create_zip_from_items(
     Ok(zip_path)
 }
 
-pub fn extract_zip_all(zip_path: &Path, dest_parent: &Path, i18n: &I18n) -> Result<PathBuf, String> {
+pub fn extract_zip_all(
+    zip_path: &Path,
+    dest_parent: &Path,
+    i18n: &I18n,
+) -> Result<PathBuf, String> {
     let stem = zip_path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -209,7 +220,8 @@ pub fn extract_zip_all(zip_path: &Path, dest_parent: &Path, i18n: &I18n) -> Resu
     fs::create_dir_all(&target_root).map_err(|e| i18n.op_error(&e.to_string()))?;
 
     let file = File::open(zip_path).map_err(|e| i18n.archive_read_error(&e.to_string()))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| i18n.archive_read_error(&e.to_string()))?;
+    let mut archive =
+        zip::ZipArchive::new(file).map_err(|e| i18n.archive_read_error(&e.to_string()))?;
 
     for i in 0..archive.len() {
         let mut entry = archive
@@ -225,7 +237,8 @@ pub fn extract_zip_all(zip_path: &Path, dest_parent: &Path, i18n: &I18n) -> Resu
             if let Some(parent) = out_path.parent() {
                 fs::create_dir_all(parent).map_err(|e| i18n.op_error(&e.to_string()))?;
             }
-            let mut out_file = File::create(&out_path).map_err(|e| i18n.op_error(&e.to_string()))?;
+            let mut out_file =
+                File::create(&out_path).map_err(|e| i18n.op_error(&e.to_string()))?;
             io::copy(&mut entry, &mut out_file).map_err(|e| i18n.op_error(&e.to_string()))?;
         }
     }
@@ -240,7 +253,8 @@ pub fn extract_zip_entry(
     i18n: &I18n,
 ) -> Result<PathBuf, String> {
     let file = File::open(zip_path).map_err(|e| i18n.archive_read_error(&e.to_string()))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| i18n.archive_read_error(&e.to_string()))?;
+    let mut archive =
+        zip::ZipArchive::new(file).map_err(|e| i18n.archive_read_error(&e.to_string()))?;
     let mut entry = archive
         .by_index(entry_index)
         .map_err(|e| i18n.archive_entry_error(&e.to_string()))?;
@@ -306,22 +320,28 @@ mod tests {
 
         let i18n = I18n::new(Language::English);
         // Copy file into same folder -> creates "note (1).txt"
-        copy_or_move_items(&[file.clone()], &src_dir, false, &i18n).unwrap();
+        copy_or_move_items(std::slice::from_ref(&file), &src_dir, false, &i18n).unwrap();
         assert!(src_dir.join("note (1).txt").exists());
 
         // Copy folder recursively
         let nested = src_dir.join("nested");
-        copy_or_move_items(&[nested.clone()], &dst_dir, false, &i18n).unwrap();
+        copy_or_move_items(std::slice::from_ref(&nested), &dst_dir, false, &i18n).unwrap();
         assert!(dst_dir.join("nested").join("sub.txt").exists());
         assert!(nested.exists());
 
         // Move file to dst
-        copy_or_move_items(&[file.clone()], &dst_dir, true, &i18n).unwrap();
+        copy_or_move_items(std::slice::from_ref(&file), &dst_dir, true, &i18n).unwrap();
         assert!(!file.exists());
         assert_eq!(fs::read(dst_dir.join("note.txt")).unwrap(), b"hello");
 
         // Prevent copying folder into itself
-        assert!(copy_or_move_items(&[src_dir.clone()], &src_dir.join("nested"), false, &i18n).is_err());
+        assert!(copy_or_move_items(
+            std::slice::from_ref(&src_dir),
+            &src_dir.join("nested"),
+            false,
+            &i18n
+        )
+        .is_err());
     }
 
     #[test]
@@ -340,7 +360,10 @@ mod tests {
         let out_dir = dir.path().join("out");
         fs::create_dir(&out_dir).unwrap();
         let extracted_root = extract_zip_all(&zip_path, &out_dir, &i18n).unwrap();
-        assert_eq!(fs::read(extracted_root.join("bundle").join("a.txt")).unwrap(), b"alpha");
+        assert_eq!(
+            fs::read(extracted_root.join("bundle").join("a.txt")).unwrap(),
+            b"alpha"
+        );
         assert_eq!(fs::read(extracted_root.join("b.txt")).unwrap(), b"beta");
 
         let single_out = extract_zip_entry(&zip_path, 1, &out_dir, &i18n).unwrap();

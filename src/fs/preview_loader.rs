@@ -1,4 +1,4 @@
-﻿use eframe::egui;
+use eframe::egui;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -20,16 +20,41 @@ pub struct ArchiveEntryInfo {
 }
 
 pub enum ArchiveEntryContent {
-    Text { content: String, truncated: bool },
-    Image { size_bytes: u64, width: u32, height: u32, color_image: egui::ColorImage },
-    Binary { size_bytes: u64, hex_header: String },
+    Text {
+        content: String,
+        truncated: bool,
+    },
+    Image {
+        size_bytes: u64,
+        width: u32,
+        height: u32,
+        color_image: egui::ColorImage,
+    },
+    Binary {
+        size_bytes: u64,
+        hex_header: String,
+    },
     Error(String),
 }
 
 pub enum PreviewResult {
-    Text { name: String, content: String, truncated: bool },
-    ImageRaw { name: String, size_bytes: u64, width: u32, height: u32, color_image: egui::ColorImage },
-    Binary { name: String, size_bytes: u64, hex_header: String },
+    Text {
+        name: String,
+        content: String,
+        truncated: bool,
+    },
+    ImageRaw {
+        name: String,
+        size_bytes: u64,
+        width: u32,
+        height: u32,
+        color_image: egui::ColorImage,
+    },
+    Binary {
+        name: String,
+        size_bytes: u64,
+        hex_header: String,
+    },
     Archive {
         path: PathBuf,
         name: String,
@@ -55,7 +80,13 @@ pub fn load_preview_async(item: &FileItem, tx: Sender<PreviewResult>, i18n: I18n
     thread::spawn(move || {
         if is_zip_extension(&extension) {
             let result = match read_archive_entries(&path) {
-                Ok((entries, truncated)) => PreviewResult::Archive { path, name, size_bytes, entries, truncated },
+                Ok((entries, truncated)) => PreviewResult::Archive {
+                    path,
+                    name,
+                    size_bytes,
+                    entries,
+                    truncated,
+                },
                 Err(err) => PreviewResult::Error(i18n.archive_read_error(&err)),
             };
             let _ = tx.send(result);
@@ -67,11 +98,21 @@ pub fn load_preview_async(item: &FileItem, tx: Sender<PreviewResult>, i18n: I18n
                 Ok(img) => {
                     let width = img.width();
                     let height = img.height();
-                    let scaled = if width > 1200 || height > 1200 { img.thumbnail(1200, 1200) } else { img };
+                    let scaled = if width > 1200 || height > 1200 {
+                        img.thumbnail(1200, 1200)
+                    } else {
+                        img
+                    };
                     let rgba = scaled.to_rgba8();
                     let size = [rgba.width() as usize, rgba.height() as usize];
                     let color_image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
-                    PreviewResult::ImageRaw { name, size_bytes, width, height, color_image }
+                    PreviewResult::ImageRaw {
+                        name,
+                        size_bytes,
+                        width,
+                        height,
+                        color_image,
+                    }
                 }
                 Err(e) => PreviewResult::Error(i18n.image_decode_error(&e.to_string())),
             };
@@ -82,15 +123,30 @@ pub fn load_preview_async(item: &FileItem, tx: Sender<PreviewResult>, i18n: I18n
         let result = match std::fs::File::open(&path) {
             Ok(mut file) => {
                 let mut buffer = Vec::with_capacity(TEXT_PREVIEW_BYTES as usize);
-                match (&mut file).take(TEXT_PREVIEW_BYTES).read_to_end(&mut buffer) {
+                match (&mut file)
+                    .take(TEXT_PREVIEW_BYTES)
+                    .read_to_end(&mut buffer)
+                {
                     Ok(read_bytes) => {
                         let sample = &buffer[..read_bytes.min(512)];
                         if sample.contains(&0) {
-                            let hex: String = sample.iter().take(256).map(|b| format!("{:02X} ", b)).collect();
-                            PreviewResult::Binary { name, size_bytes, hex_header: hex }
+                            let hex: String = sample
+                                .iter()
+                                .take(256)
+                                .map(|b| format!("{:02X} ", b))
+                                .collect();
+                            PreviewResult::Binary {
+                                name,
+                                size_bytes,
+                                hex_header: hex,
+                            }
                         } else {
                             let content = String::from_utf8_lossy(&buffer).to_string();
-                            PreviewResult::Text { name, content, truncated: read_bytes as u64 == TEXT_PREVIEW_BYTES }
+                            PreviewResult::Text {
+                                name,
+                                content,
+                                truncated: read_bytes as u64 == TEXT_PREVIEW_BYTES,
+                            }
                         }
                     }
                     Err(e) => PreviewResult::Error(e.to_string()),
@@ -111,7 +167,12 @@ pub fn load_archive_entry_async(
 ) {
     thread::spawn(move || {
         let content = read_archive_entry(&archive_path, entry_index, &i18n);
-        let _ = tx.send(PreviewResult::ArchiveEntry { archive_path, entry_index, entry_name, content });
+        let _ = tx.send(PreviewResult::ArchiveEntry {
+            archive_path,
+            entry_index,
+            entry_name,
+            content,
+        });
     });
 }
 
@@ -169,7 +230,9 @@ fn read_archive_entry(path: &Path, index: usize, i18n: &I18n) -> ArchiveEntryCon
 
     if is_image_extension(&extension) {
         if size_bytes > MAX_ARCHIVE_IMAGE_BYTES {
-            return ArchiveEntryContent::Error(i18n.archive_image_too_large(&super::format_size(size_bytes)));
+            return ArchiveEntryContent::Error(
+                i18n.archive_image_too_large(&super::format_size(size_bytes)),
+            );
         }
         let mut bytes = Vec::with_capacity(size_bytes as usize);
         if let Err(err) = entry.read_to_end(&mut bytes) {
@@ -179,7 +242,11 @@ fn read_archive_entry(path: &Path, index: usize, i18n: &I18n) -> ArchiveEntryCon
             Ok(img) => {
                 let width = img.width();
                 let height = img.height();
-                let scaled = if width > 1200 || height > 1200 { img.thumbnail(1200, 1200) } else { img };
+                let scaled = if width > 1200 || height > 1200 {
+                    img.thumbnail(1200, 1200)
+                } else {
+                    img
+                };
                 let rgba = scaled.to_rgba8();
                 let size = [rgba.width() as usize, rgba.height() as usize];
                 ArchiveEntryContent::Image {
@@ -194,12 +261,22 @@ fn read_archive_entry(path: &Path, index: usize, i18n: &I18n) -> ArchiveEntryCon
     }
 
     let mut buffer = Vec::with_capacity(size_bytes.min(TEXT_PREVIEW_BYTES) as usize);
-    match (&mut entry).take(TEXT_PREVIEW_BYTES).read_to_end(&mut buffer) {
+    match (&mut entry)
+        .take(TEXT_PREVIEW_BYTES)
+        .read_to_end(&mut buffer)
+    {
         Ok(read_bytes) => {
             let sample = &buffer[..read_bytes.min(512)];
             if sample.contains(&0) {
-                let hex: String = sample.iter().take(256).map(|b| format!("{:02X} ", b)).collect();
-                ArchiveEntryContent::Binary { size_bytes, hex_header: hex }
+                let hex: String = sample
+                    .iter()
+                    .take(256)
+                    .map(|b| format!("{:02X} ", b))
+                    .collect();
+                ArchiveEntryContent::Binary {
+                    size_bytes,
+                    hex_header: hex,
+                }
             } else {
                 ArchiveEntryContent::Text {
                     content: String::from_utf8_lossy(&buffer).to_string(),
@@ -228,7 +305,8 @@ mod tests {
         zip.start_file("docs/readme.md", options).unwrap();
         zip.write_all(b"# title").unwrap();
         zip.start_file("bin.dat", options).unwrap();
-        zip.write_all(&[0x7F, 0x45, 0x4C, 0x46, 0x00, 0x01]).unwrap();
+        zip.write_all(&[0x7F, 0x45, 0x4C, 0x46, 0x00, 0x01])
+            .unwrap();
         zip.finish().unwrap();
     }
 
@@ -242,8 +320,12 @@ mod tests {
         assert!(!truncated);
         assert_eq!(entries.len(), 4);
         assert!(entries.iter().any(|e| e.name == "docs/" && e.is_dir));
-        assert!(entries.iter().any(|e| e.name == "hello.txt" && !e.is_dir && e.size_bytes == 9));
-        assert!(entries.iter().any(|e| e.name == "docs/readme.md" && !e.is_dir));
+        assert!(entries
+            .iter()
+            .any(|e| e.name == "hello.txt" && !e.is_dir && e.size_bytes == 9));
+        assert!(entries
+            .iter()
+            .any(|e| e.name == "docs/readme.md" && !e.is_dir));
         assert!(entries.iter().any(|e| e.name == "bin.dat" && !e.is_dir));
     }
 
@@ -271,7 +353,10 @@ mod tests {
 
         let content = read_archive_entry(&path, 3, &I18n::new(Language::Spanish));
         match content {
-            ArchiveEntryContent::Binary { size_bytes, hex_header } => {
+            ArchiveEntryContent::Binary {
+                size_bytes,
+                hex_header,
+            } => {
                 assert_eq!(size_bytes, 6);
                 assert!(hex_header.starts_with("7F 45 4C 46 00 01"));
             }
@@ -287,20 +372,29 @@ mod tests {
         let mut png_bytes = Vec::new();
         let img = image::RgbaImage::from_pixel(3, 2, image::Rgba([255, 0, 0, 255]));
         image::DynamicImage::ImageRgba8(img)
-            .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+            .write_to(
+                &mut std::io::Cursor::new(&mut png_bytes),
+                image::ImageFormat::Png,
+            )
             .unwrap();
 
         {
             let file = std::fs::File::create(&path).unwrap();
             let mut zip = zip::ZipWriter::new(file);
-            zip.start_file("pixel.png", zip::write::SimpleFileOptions::default()).unwrap();
+            zip.start_file("pixel.png", zip::write::SimpleFileOptions::default())
+                .unwrap();
             zip.write_all(&png_bytes).unwrap();
             zip.finish().unwrap();
         }
 
         let content = read_archive_entry(&path, 0, &I18n::new(Language::English));
         match content {
-            ArchiveEntryContent::Image { size_bytes, width, height, color_image } => {
+            ArchiveEntryContent::Image {
+                size_bytes,
+                width,
+                height,
+                color_image,
+            } => {
                 assert_eq!(size_bytes, png_bytes.len() as u64);
                 assert_eq!((width, height), (3, 2));
                 assert_eq!(color_image.size, [3, 2]);
@@ -316,8 +410,10 @@ mod tests {
         {
             let file = std::fs::File::create(&path).unwrap();
             let mut zip = zip::ZipWriter::new(file);
-            zip.start_file("large.txt", zip::write::SimpleFileOptions::default()).unwrap();
-            zip.write_all(&vec![b'a'; (TEXT_PREVIEW_BYTES + 100) as usize]).unwrap();
+            zip.start_file("large.txt", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&vec![b'a'; (TEXT_PREVIEW_BYTES + 100) as usize])
+                .unwrap();
             zip.finish().unwrap();
         }
 
@@ -366,7 +462,12 @@ mod tests {
         load_preview_async(&item, tx, I18n::new(Language::Spanish));
         let res = rx.recv().unwrap();
         match res {
-            PreviewResult::Archive { name, entries, truncated, .. } => {
+            PreviewResult::Archive {
+                name,
+                entries,
+                truncated,
+                ..
+            } => {
                 assert_eq!(name, "async.zip");
                 assert_eq!(entries.len(), 4);
                 assert!(!truncated);

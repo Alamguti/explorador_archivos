@@ -1,4 +1,4 @@
-﻿use rayon::prelude::*;
+use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,7 +21,10 @@ pub fn list_directory(path: &Path, i18n: &I18n) -> Result<Vec<FileItem>, String>
         let extension = if is_dir {
             String::new()
         } else {
-            path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase()
+            path.extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_lowercase()
         };
 
         let kind_label = classify_kind(is_dir, &extension, i18n);
@@ -75,7 +78,11 @@ pub fn compute_tree(root: &Path, no_ext_label: &str) -> ScanResult {
                     .and_then(|e| e.to_str())
                     .unwrap_or(no_ext_label)
                     .to_lowercase();
-                let ext = if ext.is_empty() { no_ext_label.to_string() } else { ext };
+                let ext = if ext.is_empty() {
+                    no_ext_label.to_string()
+                } else {
+                    ext
+                };
 
                 if let Some(parent) = entry.path().parent() {
                     for ancestor in parent.ancestors() {
@@ -103,11 +110,17 @@ pub fn compute_tree(root: &Path, no_ext_label: &str) -> ScanResult {
         .reduce(
             || (HashMap::new(), HashMap::new()),
             |(mut a_sizes, mut a_exts), (b_sizes, b_exts)| {
-                for (k, v) in b_sizes { *a_sizes.entry(k).or_insert(0) += v; }
+                for (k, v) in b_sizes {
+                    *a_sizes.entry(k).or_insert(0) += v;
+                }
                 for (folder, exts_b) in b_exts {
                     let exts_a = a_exts.entry(folder).or_default();
                     for (k, v) in exts_b {
-                        let e = exts_a.entry(k).or_insert_with(|| ExtensionStat { extension: v.extension.clone(), count: 0, total_bytes: 0 });
+                        let e = exts_a.entry(k).or_insert_with(|| ExtensionStat {
+                            extension: v.extension.clone(),
+                            count: 0,
+                            total_bytes: 0,
+                        });
                         e.count += v.count;
                         e.total_bytes += v.total_bytes;
                     }
@@ -117,7 +130,10 @@ pub fn compute_tree(root: &Path, no_ext_label: &str) -> ScanResult {
         );
 
     folder_sizes.entry(root_owned).or_insert(0);
-    ScanResult { folder_sizes, extensions_by_folder }
+    ScanResult {
+        folder_sizes,
+        extensions_by_folder,
+    }
 }
 
 #[cfg(test)]
@@ -147,9 +163,20 @@ mod tests {
         assert_eq!(scan.folder_sizes.get(root), Some(&2056));
 
         let root_exts = scan.extensions_by_folder.get(root).unwrap();
-        assert_eq!(root_exts.get("mp4").map(|s| (s.count, s.total_bytes)), Some((1, 2048)));
-        assert_eq!(root_exts.get("txt").map(|s| (s.count, s.total_bytes)), Some((1, 5)));
-        assert_eq!(root_exts.get("(no extension)").map(|s| (s.count, s.total_bytes)), Some((1, 3)));
+        assert_eq!(
+            root_exts.get("mp4").map(|s| (s.count, s.total_bytes)),
+            Some((1, 2048))
+        );
+        assert_eq!(
+            root_exts.get("txt").map(|s| (s.count, s.total_bytes)),
+            Some((1, 5))
+        );
+        assert_eq!(
+            root_exts
+                .get("(no extension)")
+                .map(|s| (s.count, s.total_bytes)),
+            Some((1, 3))
+        );
         let _ = I18n::new(Language::English); // smoke
     }
 
