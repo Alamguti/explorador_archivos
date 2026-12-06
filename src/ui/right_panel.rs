@@ -65,9 +65,17 @@ fn draw_archive(
     ui: &mut egui::Ui,
     archive: &crate::state::ArchivePreview,
     t: crate::i18n::I18n,
+    archive_filter: &str,
     actions: &mut Vec<Action>,
 ) {
-    ui.strong(format!("🗜 {}", archive.name));
+    ui.horizontal(|ui| {
+        ui.strong(format!("🗜 {}", archive.name));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button(t.extract_all()).clicked() {
+                actions.push(Action::ExtractZipAll(archive.path.clone()));
+            }
+        });
+    });
     ui.weak(format!(
         "{}  |  {}",
         format_size(archive.size_bytes),
@@ -78,6 +86,29 @@ fn draw_archive(
     if let Some(selected) = &archive.selected {
         if ui.button(t.archive_back()).clicked() {
             actions.push(Action::CloseArchiveEntry);
+        }
+        let selected_name = match selected {
+            ArchiveEntryPreview::Loading { name } => name.as_str(),
+            ArchiveEntryPreview::Text { name, .. } => name.as_str(),
+            ArchiveEntryPreview::Image { name, .. } => name.as_str(),
+            ArchiveEntryPreview::Binary { name, .. } => name.as_str(),
+            ArchiveEntryPreview::Error { name, .. } => name.as_str(),
+        };
+        if let Some(index) = archive.entries.iter().position(|e| e.name == selected_name) {
+            ui.horizontal(|ui| {
+                if ui.button(t.extract_file()).clicked() {
+                    actions.push(Action::ExtractZipEntry {
+                        archive_path: archive.path.clone(),
+                        entry_index: index,
+                    });
+                }
+                if ui.button(t.open_external()).clicked() {
+                    actions.push(Action::OpenZipEntryExternal {
+                        archive_path: archive.path.clone(),
+                        entry_index: index,
+                    });
+                }
+            });
         }
         ui.add_space(2.0);
         draw_archive_entry(ui, selected, t);
@@ -92,16 +123,40 @@ fn draw_archive(
     if archive.truncated {
         ui.weak(t.archive_truncated(archive.entries.len()));
     }
+
+    let mut filter_text = archive_filter.to_string();
+    let filter_resp = ui.add(
+        egui::TextEdit::singleline(&mut filter_text)
+            .hint_text(t.archive_filter_hint())
+            .desired_width(f32::INFINITY),
+    );
+    if filter_resp.changed() {
+        actions.push(Action::UpdateArchiveFilter(filter_text));
+    }
+
+    let needle = archive_filter.trim().to_lowercase();
+    let filtered: Vec<(usize, &crate::fs::preview_loader::ArchiveEntryInfo)> = archive
+        .entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| needle.is_empty() || e.name.to_lowercase().contains(&needle))
+        .collect();
+
     ui.weak(t.archive_open_hint());
     ui.add_space(4.0);
+
+    if filtered.is_empty() {
+        ui.weak(t.archive_empty());
+        return;
+    }
 
     let row_height = 21.0;
     egui::ScrollArea::vertical()
         .id_salt("scroll_archive")
-        .show_rows(ui, row_height, archive.entries.len(), |ui, range| {
+        .show_rows(ui, row_height, filtered.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            for index in range {
-                let entry = &archive.entries[index];
+            for row in range {
+                let (index, entry) = filtered[row];
                 let icon = if entry.is_dir { "📁" } else { "📄" };
                 let label = format!("{} {}", icon, entry.name);
                 let mut clicked = false;
@@ -109,10 +164,31 @@ fn draw_archive(
                 ui.horizontal(|ui| {
                     let response = ui.selectable_label(false, label);
                     clicked = response.clicked();
-                    response.on_hover_text(t.archive_entry_sizes(
+                    response.clone().on_hover_text(t.archive_entry_sizes(
                         &format_size(entry.size_bytes),
                         &format_size(entry.compressed_bytes),
                     ));
+                    response.context_menu(|ui| {
+                        if ui.button(t.extract_file()).clicked() {
+                            actions.push(Action::ExtractZipEntry {
+                                archive_path: archive.path.clone(),
+                                entry_index: index,
+                            });
+                            ui.close_menu();
+                        }
+                        if ui.button(t.open_external()).clicked() {
+                            actions.push(Action::OpenZipEntryExternal {
+                                archive_path: archive.path.clone(),
+                                entry_index: index,
+                            });
+                            ui.close_menu();
+                        }
+                        ui.separator();
+                        if ui.button(t.extract_all()).clicked() {
+                            actions.push(Action::ExtractZipAll(archive.path.clone()));
+                            ui.close_menu();
+                        }
+                    });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.weak(format_size(entry.size_bytes));
                     });
@@ -178,7 +254,9 @@ pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
                     ui.weak(t.hex_header());
                     ui.add(egui::Label::new(egui::RichText::new(hex_header).monospace().size(10.5)).wrap());
                 }
-                PreviewContent::Archive(archive) => draw_archive(ui, archive, t, &mut actions),
+                PreviewContent::Archive(archive) => {
+                    draw_archive(ui, archive, t, &state.archive_filter, &mut actions)
+                }
                 PreviewContent::Error(err) => { ui.colored_label(egui::Color32::LIGHT_RED, err); }
             });
         }

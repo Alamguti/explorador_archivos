@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
-use super::{classify_kind, ExtensionStat, FileItem, ScanResult};
+use super::{classify_kind, is_hidden_entry, ExtensionStat, FileItem, ScanResult};
 use crate::i18n::I18n;
 
 pub fn list_directory(path: &Path, i18n: &I18n) -> Result<Vec<FileItem>, String> {
@@ -13,9 +13,10 @@ pub fn list_directory(path: &Path, i18n: &I18n) -> Result<Vec<FileItem>, String>
 
     for entry in entries.flatten() {
         let path = entry.path();
-        let metadata = entry.metadata();
+        let metadata = entry.metadata().ok();
         let is_dir = path.is_dir();
-        let size = metadata.map(|m| m.len()).unwrap_or(0);
+        let size = metadata.as_ref().map(|m| m.len()).unwrap_or(0);
+        let modified = metadata.as_ref().and_then(|m| m.modified().ok());
 
         let extension = if is_dir {
             String::new()
@@ -26,14 +27,18 @@ pub fn list_directory(path: &Path, i18n: &I18n) -> Result<Vec<FileItem>, String>
         let kind_label = classify_kind(is_dir, &extension, i18n);
 
         if let Some(name) = path.file_name() {
+            let name_str = name.to_string_lossy().to_string();
+            let is_hidden = is_hidden_entry(&name_str, metadata.as_ref());
             items.push(FileItem {
-                name: name.to_string_lossy().to_string(),
+                name: name_str,
                 path,
                 relative_path: String::new(),
                 is_dir,
+                is_hidden,
                 extension,
                 kind_label,
                 size_bytes: size,
+                modified,
             });
         }
     }

@@ -355,9 +355,11 @@ mod tests {
             path: path.clone(),
             relative_path: String::new(),
             is_dir: false,
+            is_hidden: false,
             extension: "zip".to_string(),
             kind_label: "ZIP".to_string(),
             size_bytes: size,
+            modified: None,
         };
 
         let (tx, rx) = std::sync::mpsc::channel();

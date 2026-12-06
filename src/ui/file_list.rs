@@ -1,7 +1,7 @@
 ﻿use eframe::egui;
 
 use crate::action::Action;
-use crate::fs::{format_size, FileItem};
+use crate::fs::{format_date, format_size, is_zip_extension, FileItem};
 use crate::state::{AppState, SearchScope, SortMode};
 
 fn extension_color(ext: &str) -> egui::Color32 {
@@ -34,12 +34,23 @@ fn draw_icon(ui: &mut egui::Ui, item: &FileItem) {
     }
 }
 
+fn sort_arrow(state: &AppState, mode: SortMode) -> &'static str {
+    if state.sort_mode == mode {
+        if state.sort_descending { " ▼" } else { " ▲" }
+    } else {
+        ""
+    }
+}
+
 pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
     let mut actions = Vec::new();
     let t = state.i18n();
 
     if let Some(err) = &state.error_message {
         ui.colored_label(egui::Color32::LIGHT_RED, err);
+        ui.separator();
+    } else if let Some(info) = &state.info_message {
+        ui.colored_label(egui::Color32::from_rgb(110, 200, 140), info);
         ui.separator();
     }
 
@@ -67,41 +78,46 @@ pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
 
     ui.horizontal(|ui| {
         ui.add_space(24.0);
-        let name_h = if state.sort_mode == SortMode::Name { format!("{} ▼", t.col_name()) } else { t.col_name().to_string() };
+        let name_h = format!("{}{}", t.col_name(), sort_arrow(state, SortMode::Name));
         if ui.selectable_label(state.sort_mode == SortMode::Name, egui::RichText::new(name_h).strong()).clicked() {
             actions.push(Action::ChangeSort(SortMode::Name));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let size_h = if state.sort_mode == SortMode::SizeDesc { format!("{} ▼", t.col_size()) } else { t.col_size().to_string() };
+            let size_h = format!("{}{}", t.col_size(), sort_arrow(state, SortMode::SizeDesc));
             if ui.add_sized([85.0, 18.0], egui::SelectableLabel::new(state.sort_mode == SortMode::SizeDesc, egui::RichText::new(size_h).strong())).clicked() {
                 actions.push(Action::ChangeSort(SortMode::SizeDesc));
             }
             ui.add_sized([125.0, 18.0], egui::Label::new(egui::RichText::new(t.col_percent()).strong()));
-            let type_h = if state.sort_mode == SortMode::Kind { format!("{} ▼", t.col_type()) } else { t.col_type().to_string() };
-            if ui.add_sized([155.0, 18.0], egui::SelectableLabel::new(state.sort_mode == SortMode::Kind, egui::RichText::new(type_h).strong())).clicked() {
+            let date_h = format!("{}{}", t.col_modified(), sort_arrow(state, SortMode::Modified));
+            if ui.add_sized([120.0, 18.0], egui::SelectableLabel::new(state.sort_mode == SortMode::Modified, egui::RichText::new(date_h).strong())).clicked() {
+                actions.push(Action::ChangeSort(SortMode::Modified));
+            }
+            let type_h = format!("{}{}", t.col_type(), sort_arrow(state, SortMode::Kind));
+            if ui.add_sized([130.0, 18.0], egui::SelectableLabel::new(state.sort_mode == SortMode::Kind, egui::RichText::new(type_h).strong())).clicked() {
                 actions.push(Action::ChangeSort(SortMode::Kind));
             }
         });
     });
     ui.separator();
 
-    let global = state.is_global_search_mode();
-    let list = if global { &state.global_results } else { &state.entries };
-    let total_ref: u64 = list.iter().map(|i| i.size_bytes).sum();
-    let mut footer_count = 0usize;
-    let mut footer_bytes = 0u64;
+    let visible = state.visible_items();
+    let total_ref: u64 = visible.iter().map(|i| i.size_bytes).sum();
+    let footer_bytes: u64 = total_ref;
+    let footer_count = visible.len();
 
-    egui::ScrollArea::vertical().id_salt("scroll_central").show(ui, |ui| {
-        for item in list {
-            if !state.matches_filters(item) { continue; }
-            footer_count += 1;
-            footer_bytes += item.size_bytes;
+    let row_height = 21.0;
+    egui::ScrollArea::vertical().id_salt("scroll_central").show_rows(ui, row_height, visible.len(), |ui, range| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for idx in range {
+            let item = visible[idx];
             let selected = state.selected.contains(&item.path);
             let pct = if total_ref > 0 { item.size_bytes as f32 / total_ref as f32 } else { 0.0 };
 
             ui.horizontal(|ui| {
                 draw_icon(ui, item);
-                let name_text = if item.is_dir {
+                let name_text = if item.is_hidden {
+                    egui::RichText::new(&item.name).color(egui::Color32::from_gray(130)).italics()
+                } else if item.is_dir {
                     egui::RichText::new(&item.name).color(egui::Color32::from_gray(245))
                 } else {
                     egui::RichText::new(&item.name).color(egui::Color32::from_gray(205))
@@ -122,12 +138,60 @@ pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
                             ui.close_menu();
                         }
                     }
-                    let del_label = if selected && state.selected.len() > 1 { t.delete_n_to_trash(state.selected.len()) } else { t.delete_to_trash().to_string() };
-                    if ui.button(del_label).clicked() {
-                        if selected && state.selected.len() > 1 {
-                            actions.push(Action::DeleteItems(state.selected.iter().cloned().collect()));
+                    if ui.button(t.copy_path()).clicked() {
+                        actions.push(Action::CopyPath(item.path.clone()));
+                        ui.close_menu();
+                    }
+                    if ui.button(t.rename()).clicked() {
+                        actions.push(Action::PromptRename(item.path.clone()));
+                        ui.close_menu();
+                    }
+                    if ui.button(t.new_folder()).clicked() {
+                        actions.push(Action::PromptNewFolder);
+                        ui.close_menu();
+                    }
+
+                    ui.separator();
+                    let multi = selected && state.selected.len() > 1;
+                    if ui.button(t.copy()).clicked() {
+                        if multi {
+                            actions.push(Action::CopySelected);
                         } else {
-                            actions.push(Action::DeleteItems(vec![item.path.clone()]));
+                            actions.push(Action::CopyItems(vec![item.path.clone()]));
+                        }
+                        ui.close_menu();
+                    }
+                    if ui.button(t.cut()).clicked() {
+                        if multi {
+                            actions.push(Action::CutSelected);
+                        } else {
+                            actions.push(Action::CutItems(vec![item.path.clone()]));
+                        }
+                        ui.close_menu();
+                    }
+                    if state.clipboard.is_some() && ui.button(t.paste()).clicked() {
+                        actions.push(Action::PasteItems);
+                        ui.close_menu();
+                    }
+                    let zip_paths = if multi { state.selected_paths() } else { vec![item.path.clone()] };
+                    if ui.button(t.compress_zip()).clicked() {
+                        actions.push(Action::CompressToZip(zip_paths));
+                        ui.close_menu();
+                    }
+                    if !item.is_dir && is_zip_extension(&item.extension) {
+                        if ui.button(t.extract_zip_here()).clicked() {
+                            actions.push(Action::ExtractZipAll(item.path.clone()));
+                            ui.close_menu();
+                        }
+                    }
+
+                    ui.separator();
+                    let del_label = if multi { t.delete_n_to_trash(state.selected.len()) } else { t.delete_to_trash().to_string() };
+                    if ui.button(del_label).clicked() {
+                        if multi {
+                            actions.push(Action::PromptDelete(state.selected_paths()));
+                        } else {
+                            actions.push(Action::PromptDelete(vec![item.path.clone()]));
                         }
                         ui.close_menu();
                     }
@@ -145,7 +209,8 @@ pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
                         p.rect_filled(fill, 2.0, color);
                         p.text(rect.center(), egui::Align2::CENTER_CENTER, format!("{:.1}%", pct * 100.0), egui::FontId::proportional(11.0), egui::Color32::WHITE);
                     }
-                    ui.add_sized([155.0, 18.0], egui::Label::new(egui::RichText::new(&item.kind_label).color(egui::Color32::from_gray(150)).size(12.0)));
+                    ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new(format_date(item.modified)).color(egui::Color32::from_gray(150)).size(11.0)));
+                    ui.add_sized([130.0, 18.0], egui::Label::new(egui::RichText::new(&item.kind_label).color(egui::Color32::from_gray(150)).size(12.0)));
                 });
             });
         }

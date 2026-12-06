@@ -366,4 +366,121 @@ impl I18n {
             Language::English => format!("Uncompressed: {} · Compressed: {}", uncompressed, compressed),
         }
     }
+    pub fn modified(&self) -> &'static str {
+        match self.lang { Language::Spanish => "🕒 Fecha", Language::English => "🕒 Date" }
+    }
+    pub fn col_modified(&self) -> &'static str {
+        match self.lang { Language::Spanish => "Modificado", Language::English => "Modified" }
+    }
+    pub fn show_hidden(&self) -> &'static str {
+        match self.lang { Language::Spanish => "👁 Ocultos", Language::English => "👁 Hidden" }
+    }
+    pub fn new_folder(&self) -> &'static str {
+        match self.lang { Language::Spanish => "📁+ Nueva carpeta", Language::English => "📁+ New folder" }
+    }
+    pub fn new_folder_title(&self) -> &'static str {
+        match self.lang { Language::Spanish => "Nueva carpeta", Language::English => "New folder" }
+    }
+    pub fn new_folder_default(&self) -> &'static str {
+        match self.lang { Language::Spanish => "Nueva carpeta", Language::English => "New folder" }
+    }
+    pub fn rename(&self) -> &'static str {
+        match self.lang { Language::Spanish => "✏ Renombrar", Language::English => "✏ Rename" }
+    }
+    pub fn rename_title(&self) -> &'static str {
+        match self.lang { Language::Spanish => "Renombrar elemento", Language::English => "Rename item" }
+    }
+    pub fn copy(&self) -> &'static str {
+        match self.lang { Language::Spanish => "📋 Copiar", Language::English => "📋 Copy" }
+    }
+    pub fn cut(&self) -> &'static str {
+        match self.lang { Language::Spanish => "✂ Cortar", Language::English => "✂ Cut" }
+    }
+    pub fn paste(&self) -> &'static str {
+        match self.lang { Language::Spanish => "📌 Pegar aquí", Language::English => "📌 Paste here" }
+    }
+    pub fn paste_n(&self, n: usize) -> String {
+        match self.lang {
+            Language::Spanish => format!("📌 Pegar {} elementos", n),
+            Language::English => format!("📌 Paste {} items", n),
+        }
+    }
+    pub fn copy_path(&self) -> &'static str {
+        match self.lang { Language::Spanish => "🔗 Copiar ruta", Language::English => "🔗 Copy path" }
+    }
+    pub fn compress_zip(&self) -> &'static str {
+        match self.lang { Language::Spanish => "🗜 Comprimir en ZIP", Language::English => "🗜 Compress to ZIP" }
+    }
+    pub fn extract_zip_here(&self) -> &'static str {
+        match self.lang { Language::Spanish => "📦 Extraer ZIP en carpeta", Language::English => "📦 Extract ZIP to folder" }
+    }
+    pub fn extract_all(&self) -> &'static str {
+        match self.lang { Language::Spanish => "📦 Extraer todo", Language::English => "📦 Extract all" }
+    }
+    pub fn extract_file(&self) -> &'static str {
+        match self.lang { Language::Spanish => "⬇ Extraer archivo", Language::English => "⬇ Extract file" }
+    }
+    pub fn open_external(&self) -> &'static str {
+        match self.lang { Language::Spanish => "🚀 Abrir con sistema", Language::English => "🚀 Open with system" }
+    }
+    pub fn archive_filter_hint(&self) -> &'static str {
+        match self.lang { Language::Spanish => "Filtrar dentro del ZIP...", Language::English => "Filter inside ZIP..." }
+    }
+    pub fn confirm_delete_title(&self) -> &'static str {
+        match self.lang { Language::Spanish => "Confirmar eliminación", Language::English => "Confirm deletion" }
+    }
+    pub fn confirm_delete_msg(&self, count: usize, first_name: Option<&str>) -> String {
+        match self.lang {
+            Language::Spanish => {
+                if count == 1 {
+                    format!("¿Enviar '{}' a la papelera de reciclaje?", first_name.unwrap_or(""))
+                } else {
+                    format!("¿Enviar {} elementos a la papelera de reciclaje?", count)
+                }
+            }
+            Language::English => {
+                if count == 1 {
+                    format!("Move '{}' to the recycle bin?", first_name.unwrap_or(""))
+                } else {
+                    format!("Move {} items to the recycle bin?", count)
+                }
+            }
+        }
+    }
+    pub fn confirm(&self) -> &'static str {
+        match self.lang { Language::Spanish => "Confirmar", Language::English => "Confirm" }
+    }
+    pub fn create(&self) -> &'static str {
+        match self.lang { Language::Spanish => "Crear", Language::English => "Create" }
+    }
+    pub fn cancel(&self) -> &'static str {
+        match self.lang { Language::Spanish => "Cancelar", Language::English => "Cancel" }
+    }
+    pub fn invalid_name(&self) -> &'static str {
+        match self.lang {
+            Language::Spanish => "El nombre no es válido o está vacío.",
+            Language::English => "The name is empty or invalid.",
+        }
+    }
+    pub fn op_error(&self, err: &str) -> String {
+        match self.lang {
+            Language::Spanish => format!("Error en operación: {}", err),
+            Language::English => format!("Operation failed: {}", err),
+        }
+    }
+    pub fn extracted_to(&self, target: &str) -> String {
+        match self.lang {
+            Language::Spanish => format!("Extraído en: {}", target),
+            Language::English => format!("Extracted to: {}", target),
+        }
+    }
+    pub fn compressed_to(&self, target: &str) -> String {
+        match self.lang {
+            Language::Spanish => format!("Comprimido en: {}", target),
+            Language::English => format!("Compressed to: {}", target),
+        }
+    }
+    pub fn path_copied(&self) -> &'static str {
+        match self.lang { Language::Spanish => "Ruta copiada al portapapeles.", Language::English => "Path copied to clipboard." }
+    }
 }

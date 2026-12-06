@@ -5,7 +5,7 @@ use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use walkdir::WalkDir;
 
-use super::{classify_kind, FileItem};
+use super::{classify_kind, is_hidden_entry, FileItem};
 use crate::i18n::I18n;
 
 pub fn search_recursive(
@@ -40,7 +40,10 @@ pub fn search_recursive(
             } else {
                 path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase()
             };
-            let size = if is_dir { 0 } else { entry.metadata().map(|m| m.len()).unwrap_or(0) };
+            let metadata = entry.metadata().ok();
+            let size = if is_dir { 0 } else { metadata.as_ref().map(|m| m.len()).unwrap_or(0) };
+            let modified = metadata.as_ref().and_then(|m| m.modified().ok());
+            let is_hidden = is_hidden_entry(&name, metadata.as_ref());
             let kind_label = classify_kind(is_dir, &extension, &i18n);
 
             let mut matches = true;
@@ -73,9 +76,11 @@ pub fn search_recursive(
                     path: path.to_path_buf(),
                     relative_path: relative,
                     is_dir,
+                    is_hidden,
                     extension,
                     kind_label,
                     size_bytes: size,
+                    modified,
                 };
                 if tx.send(item).is_err() { cancel.store(true, Ordering::Relaxed); }
             }

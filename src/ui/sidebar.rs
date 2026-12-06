@@ -12,18 +12,37 @@ pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
     ui.heading(t.quick_access());
     ui.separator();
 
-    let access: Vec<(&str, Option<PathBuf>)> = vec![
-        (t.home(), std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from)),
-        (t.desktop(), std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Desktop"))),
-        (t.documents(), std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Documents"))),
-        (t.downloads(), std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Downloads"))),
-    ];
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from);
+    let onedrive = std::env::var_os("OneDrive")
+        .or_else(|| std::env::var_os("OneDriveConsumer"))
+        .map(PathBuf::from);
 
-    for (name, path_opt) in access {
-        if let Some(path) = path_opt {
-            if ui.selectable_label(state.current_path == path, name).clicked() {
-                actions.push(Action::NavigateDirect(path));
+    let mut access: Vec<(&str, PathBuf)> = Vec::new();
+    if let Some(home) = &home {
+        access.push((t.home(), home.clone()));
+    }
+    let mut push_known = |label: &'static str, folder: &str| {
+        if let Some(home) = &home {
+            let path = home.join(folder);
+            if path.is_dir() {
+                access.push((label, path));
             }
+        }
+    };
+    push_known(t.desktop(), "Desktop");
+    push_known(t.documents(), "Documents");
+    push_known(t.downloads(), "Downloads");
+    if let Some(path) = onedrive {
+        if path.is_dir() {
+            access.push(("☁ OneDrive", path));
+        }
+    }
+
+    for (name, path) in access {
+        if ui.selectable_label(state.current_path == path, name).clicked() {
+            actions.push(Action::NavigateDirect(path));
         }
     }
 

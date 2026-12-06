@@ -8,6 +8,7 @@ use std::thread;
 use sysinfo::Disks;
 
 use crate::action::Action;
+use crate::fs::ops;
 use crate::fs::preview_loader::{
     load_archive_entry_async, load_preview_async, ArchiveEntryContent, ArchiveEntryInfo, PreviewResult,
 };
@@ -21,6 +22,7 @@ pub enum SortMode {
     Name,
     SizeDesc,
     Kind,
+    Modified,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -64,11 +66,33 @@ pub enum PreviewContent {
     Error(String),
 }
 
+#[derive(Clone, Debug)]
+pub struct ClipboardState {
+    pub paths: Vec<PathBuf>,
+    pub is_cut: bool,
+}
+
+pub enum ModalKind {
+    NewFolder,
+    Rename(PathBuf),
+    Delete(Vec<PathBuf>),
+}
+
+pub struct ModalState {
+    pub kind: ModalKind,
+    pub input: String,
+}
+
 #[derive(Clone)]
 pub struct DiskInfo {
     pub mount_point: PathBuf,
     pub total_bytes: u64,
     pub available_bytes: u64,
+}
+
+enum ZipOpResult {
+    Info(String),
+    Error(String),
 }
 
 pub struct AppState {
@@ -82,12 +106,18 @@ pub struct AppState {
     pub selection_anchor: Option<PathBuf>,
     pub focus_search: bool,
     pub sort_mode: SortMode,
+    pub sort_descending: bool,
     pub search_scope: SearchScope,
     pub search_text: String,
     pub extension_filter: Option<String>,
+    pub show_hidden: bool,
     pub show_right_panel: bool,
     pub right_tab: RightTab,
     pub preview: PreviewContent,
+    pub archive_filter: String,
+    pub clipboard: Option<ClipboardState>,
+    pub modal: Option<ModalState>,
+    pub info_message: Option<String>,
     pub global_results: Vec<FileItem>,
     pub searching: bool,
     pub disks: Vec<DiskInfo>,
@@ -100,6 +130,7 @@ pub struct AppState {
     search_rx: Option<Receiver<FileItem>>,
     search_cancel: Option<Arc<AtomicBool>>,
     scan_rx: Option<Receiver<(PathBuf, ScanResult)>>,
+    zip_op_rx: Option<Receiver<ZipOpResult>>,
 }
 
 impl Default for AppState {
@@ -120,12 +151,18 @@ impl Default for AppState {
             selection_anchor: None,
             focus_search: false,
             sort_mode: SortMode::SizeDesc,
+            sort_descending: true,
             search_scope: SearchScope::CurrentFolder,
             search_text: String::new(),
             extension_filter: None,
+            show_hidden: false,
             show_right_panel: true,
             right_tab: RightTab::Preview,
             preview: PreviewContent::Empty,
+            archive_filter: String::new(),
+            clipboard: None,
+            modal: None,
+            info_message: None,
             global_results: Vec::new(),
             searching: false,
             disks: Self::read_disks(),
@@ -137,6 +174,7 @@ impl Default for AppState {
             search_rx: None,
             search_cancel: None,
             scan_rx: None,
+            zip_op_rx: None,
         };
         state.navigate_to(initial, false);
         state
@@ -166,7 +204,15 @@ impl AppState {
                     self.navigate_to(parent.to_path_buf(), true);
                 }
             }
-            Action::ChangeSort(mode) => { self.sort_mode = mode; self.apply_sort(); }
+            Action::ChangeSort(mode) => {
+                if self.sort_mode == mode {
+                    self.sort_descending = !self.sort_descending;
+                } else {
+                    self.sort_mode = mode;
+                    self.sort_descending = matches!(mode, SortMode::SizeDesc | SortMode::Modified);
+                }
+                self.apply_sort();
+            }
             Action::ClickItem { item, ctrl, shift } => self.handle_item_click(&item, ctrl, shift),
             Action::OpenItem(item) => {
                 if item.is_dir {
@@ -200,7 +246,64 @@ impl AppState {
                 self.run_global_search();
                 self.navigate_to(parent, true);
             }
-            Action::DeleteItems(paths) => self.delete_items(paths),
+            Action::MoveSelection(delta) => self.move_selection(delta),
+            Action::ToggleHidden => {
+                self.show_hidden = !self.show_hidden;
+                self.selected.clear();
+                self.selection_anchor = None;
+            }
+            Action::CopySelected => {
+                let paths = self.selected_paths();
+                self.set_clipboard(paths, false);
+            }
+            Action::CutSelected => {
+                let paths = self.selected_paths();
+                self.set_clipboard(paths, true);
+            }
+            Action::CopyItems(paths) => self.set_clipboard(paths, false),
+            Action::CutItems(paths) => self.set_clipboard(paths, true),
+            Action::PasteItems => self.paste_clipboard(),
+            Action::CopyPath(path) => {
+                ctx.copy_text(path.to_string_lossy().to_string());
+                self.info_message = Some(self.i18n().path_copied().to_string());
+            }
+            Action::PromptNewFolder => {
+                self.error_message = None;
+                self.modal = Some(ModalState {
+                    kind: ModalKind::NewFolder,
+                    input: self.i18n().new_folder_default().to_string(),
+                });
+            }
+            Action::PromptRename(path) => {
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                self.error_message = None;
+                self.modal = Some(ModalState { kind: ModalKind::Rename(path), input: name });
+            }
+            Action::PromptDelete(paths) => {
+                if !paths.is_empty() {
+                    self.error_message = None;
+                    self.modal = Some(ModalState { kind: ModalKind::Delete(paths), input: String::new() });
+                }
+            }
+            Action::UpdateModalInput(text) => {
+                if let Some(modal) = &mut self.modal {
+                    modal.input = text;
+                }
+            }
+            Action::ConfirmModal => self.confirm_modal(),
+            Action::CancelModal => self.modal = None,
+            Action::CompressToZip(paths) => self.start_compress(paths),
+            Action::ExtractZipAll(zip_path) => self.start_extract_all(zip_path),
+            Action::ExtractZipEntry { archive_path, entry_index } => {
+                self.start_extract_entry(archive_path, entry_index)
+            }
+            Action::OpenZipEntryExternal { archive_path, entry_index } => {
+                self.start_open_zip_entry(archive_path, entry_index)
+            }
+            Action::UpdateArchiveFilter(text) => self.archive_filter = text,
             Action::SetExtensionFilter(ext) => self.extension_filter = ext,
             Action::ClearFilters => { self.extension_filter = None; self.search_text.clear(); self.run_global_search(); }
             Action::ChangeSearch(text) => {
@@ -221,15 +324,12 @@ impl AppState {
                 }
             }
             Action::SelectAll => {
-                let visible: Vec<PathBuf> = if self.is_global_search_mode() {
-                    self.global_results.iter().filter(|i| self.matches_filters(i)).map(|i| i.path.clone()).collect()
-                } else {
-                    self.entries.iter().filter(|i| self.matches_filters(i)).map(|i| i.path.clone()).collect()
-                };
-                self.selected = visible.into_iter().collect();
+                self.selected = self.visible_items().into_iter().map(|i| i.path.clone()).collect();
             }
             Action::Escape => {
-                if self.is_global_search_mode() || !self.search_text.is_empty() {
+                if self.modal.is_some() {
+                    self.modal = None;
+                } else if self.is_global_search_mode() || !self.search_text.is_empty() {
                     self.search_text.clear();
                     self.run_global_search();
                 } else {
@@ -238,9 +338,9 @@ impl AppState {
                 }
             }
             Action::DeleteSelected => {
-                if !self.selected.is_empty() {
-                    let paths: Vec<PathBuf> = self.selected.iter().cloned().collect();
-                    self.delete_items(paths);
+                let paths = self.selected_paths();
+                if !paths.is_empty() {
+                    self.modal = Some(ModalState { kind: ModalKind::Delete(paths), input: String::new() });
                 }
             }
             Action::FocusSearch => self.focus_search = true,
@@ -250,6 +350,13 @@ impl AppState {
                 let i18n = self.i18n();
                 for item in &mut self.entries { item.kind_label = fs::classify_kind(item.is_dir, &item.extension, &i18n); }
                 for item in &mut self.global_results { item.kind_label = fs::classify_kind(item.is_dir, &item.extension, &i18n); }
+                if let Some(modal) = &mut self.modal {
+                    if matches!(modal.kind, ModalKind::NewFolder)
+                        && (modal.input == "Nueva carpeta" || modal.input == "New folder")
+                    {
+                        modal.input = i18n.new_folder_default().to_string();
+                    }
+                }
             }
         }
         let _ = ctx;
@@ -297,6 +404,25 @@ impl AppState {
             }
         }
         if new_results { self.apply_sort(); ctx.request_repaint(); }
+
+        // background zip operations
+        let mut zip_result: Option<ZipOpResult> = None;
+        if let Some(rx) = &self.zip_op_rx {
+            match rx.try_recv() {
+                Ok(result) => { zip_result = Some(result); self.zip_op_rx = None; }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => { self.zip_op_rx = None; }
+            }
+        }
+        if let Some(result) = zip_result {
+            let current = self.current_path.clone();
+            self.navigate_to(current, false);
+            match result {
+                ZipOpResult::Info(msg) => self.info_message = Some(msg),
+                ZipOpResult::Error(err) => self.error_message = Some(err),
+            }
+            ctx.request_repaint();
+        }
 
         // preview
         if let Some(rx) = &self.preview_rx {
@@ -368,15 +494,23 @@ impl AppState {
     }
 
     fn apply_sort(&mut self) {
-        fn sort(items: &mut [FileItem], mode: SortMode) {
-            match mode {
-                SortMode::Name => items.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))),
-                SortMode::SizeDesc => items.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))),
-                SortMode::Kind => items.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.extension.cmp(&b.extension)).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))),
-            }
+        fn sort(items: &mut [FileItem], mode: SortMode, descending: bool) {
+            items.sort_by(|a, b| {
+                let dir_order = b.is_dir.cmp(&a.is_dir);
+                let value_order = match mode {
+                    SortMode::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+                    SortMode::SizeDesc => a.size_bytes.cmp(&b.size_bytes),
+                    SortMode::Kind => a
+                        .extension
+                        .cmp(&b.extension)
+                        .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+                    SortMode::Modified => a.modified.cmp(&b.modified),
+                };
+                dir_order.then_with(|| if descending { value_order.reverse() } else { value_order })
+            });
         }
-        sort(&mut self.entries, self.sort_mode);
-        sort(&mut self.global_results, self.sort_mode);
+        sort(&mut self.entries, self.sort_mode, self.sort_descending);
+        sort(&mut self.global_results, self.sort_mode, self.sort_descending);
     }
 
     fn navigate_to(&mut self, new_path: PathBuf, push_history: bool) {
@@ -398,6 +532,7 @@ impl AppState {
                 self.selected.clear();
                 self.selection_anchor = None;
                 self.preview = PreviewContent::Empty;
+                self.archive_filter.clear();
                 self.error_message = None;
                 self.apply_sort();
                 self.start_scan();
@@ -431,11 +566,7 @@ impl AppState {
             }
         } else if shift {
             if let Some(anchor) = self.selection_anchor.clone() {
-                let visible: Vec<FileItem> = if self.is_global_search_mode() {
-                    self.global_results.iter().filter(|i| self.matches_filters(i)).cloned().collect()
-                } else {
-                    self.entries.iter().filter(|i| self.matches_filters(i)).cloned().collect()
-                };
+                let visible: Vec<FileItem> = self.visible_items().into_iter().cloned().collect();
                 let a = visible.iter().position(|i| i.path == anchor);
                 let b = visible.iter().position(|i| i.path == item.path);
                 if let (Some(a), Some(b)) = (a, b) {
@@ -452,9 +583,31 @@ impl AppState {
         }
     }
 
+    fn move_selection(&mut self, delta: i32) {
+        let visible: Vec<FileItem> = self.visible_items().into_iter().cloned().collect();
+        if visible.is_empty() {
+            return;
+        }
+        let current = self
+            .selection_anchor
+            .as_ref()
+            .or_else(|| self.selected.iter().next())
+            .and_then(|p| visible.iter().position(|i| &i.path == p));
+        let new_index = match current {
+            Some(index) => (index as i32 + delta).clamp(0, visible.len() as i32 - 1) as usize,
+            None => if delta < 0 { visible.len() - 1 } else { 0 },
+        };
+        let item = visible[new_index].clone();
+        self.selected.clear();
+        self.selected.insert(item.path.clone());
+        self.selection_anchor = Some(item.path.clone());
+        self.request_preview(&item);
+    }
+
     fn request_preview(&mut self, item: &FileItem) {
         self.show_right_panel = true;
         self.right_tab = RightTab::Preview;
+        self.archive_filter.clear();
         if item.is_dir {
             let total = *self.size_cache.get(&item.path).unwrap_or(&item.size_bytes);
             let type_count = self.ext_cache.get(&item.path).map(|m| m.len()).unwrap_or(0);
@@ -523,7 +676,24 @@ impl AppState {
         self.disks.iter().filter(|d| self.current_path.starts_with(&d.mount_point)).max_by_key(|d| d.mount_point.as_os_str().len())
     }
 
+    pub fn visible_items(&self) -> Vec<&FileItem> {
+        if self.is_global_search_mode() {
+            self.global_results.iter().filter(|i| self.matches_filters(i)).collect()
+        } else {
+            self.entries.iter().filter(|i| self.matches_filters(i)).collect()
+        }
+    }
+
+    pub fn selected_paths(&self) -> Vec<PathBuf> {
+        let mut paths: Vec<PathBuf> = self.selected.iter().cloned().collect();
+        paths.sort();
+        paths
+    }
+
     pub fn matches_filters(&self, item: &FileItem) -> bool {
+        if item.is_hidden && !self.show_hidden {
+            return false;
+        }
         if let Some(ref ext_filter) = self.extension_filter {
             if !item.is_dir {
                 let item_ext = if item.extension.is_empty() { self.i18n().no_extension() } else { item.extension.as_str() };
@@ -562,6 +732,9 @@ impl AppState {
         let mut acc: HashMap<String, ExtensionStat> = HashMap::new();
         let no_ext = self.i18n().no_extension().to_string();
         for item in &self.entries {
+            if item.is_hidden && !self.show_hidden {
+                continue;
+            }
             if item.is_dir {
                 if let Some(map) = self.ext_cache.get(&item.path) {
                     for (ext, st) in map {
@@ -580,19 +753,166 @@ impl AppState {
         list
     }
 
+    fn set_clipboard(&mut self, paths: Vec<PathBuf>, is_cut: bool) {
+        if paths.is_empty() {
+            return;
+        }
+        self.clipboard = Some(ClipboardState { paths, is_cut });
+    }
+
+    fn paste_clipboard(&mut self) {
+        let Some(clipboard) = self.clipboard.clone() else {
+            return;
+        };
+        let dest = self.current_path.clone();
+        let i18n = self.i18n();
+        match ops::copy_or_move_items(&clipboard.paths, &dest, clipboard.is_cut, &i18n) {
+            Ok(processed) => {
+                if clipboard.is_cut {
+                    self.clipboard = None;
+                }
+                self.navigate_to(dest, false);
+                self.info_message = Some(if clipboard.is_cut {
+                    format_operation_message(&i18n, processed, true)
+                } else {
+                    format_operation_message(&i18n, processed, false)
+                });
+            }
+            Err(err) => self.error_message = Some(err),
+        }
+    }
+
+    fn confirm_modal(&mut self) {
+        let Some(modal) = self.modal.take() else {
+            return;
+        };
+        let i18n = self.i18n();
+        match &modal.kind {
+            ModalKind::NewFolder => {
+                let parent = self.current_path.clone();
+                match ops::create_folder(&parent, &modal.input, &i18n) {
+                    Ok(_) => {
+                        self.navigate_to(parent, false);
+                        self.info_message = Some(i18n.new_folder_title().to_string());
+                    }
+                    Err(err) => {
+                        self.error_message = Some(err);
+                        self.modal = Some(modal);
+                    }
+                }
+            }
+            ModalKind::Rename(path) => {
+                match ops::rename_item(path, &modal.input, &i18n) {
+                    Ok(_) => {
+                        let current = self.current_path.clone();
+                        self.navigate_to(current, false);
+                        self.info_message = Some(i18n.rename_title().to_string());
+                    }
+                    Err(err) => {
+                        self.error_message = Some(err);
+                        self.modal = Some(modal);
+                    }
+                }
+            }
+            ModalKind::Delete(paths) => {
+                self.delete_items(paths.clone());
+            }
+        }
+    }
+
+    fn start_compress(&mut self, paths: Vec<PathBuf>) {
+        if paths.is_empty() {
+            return;
+        }
+        let dest = self.current_path.clone();
+        let i18n = self.i18n();
+        let (tx, rx) = mpsc::channel();
+        self.zip_op_rx = Some(rx);
+        thread::spawn(move || {
+            let result = ops::create_zip_from_items(&paths, &dest, &i18n)
+                .map(|p| ZipOpResult::Info(i18n.compressed_to(&p.to_string_lossy())))
+                .unwrap_or_else(ZipOpResult::Error);
+            let _ = tx.send(result);
+        });
+    }
+
+    fn start_extract_all(&mut self, zip_path: PathBuf) {
+        let dest = self.current_path.clone();
+        let i18n = self.i18n();
+        let (tx, rx) = mpsc::channel();
+        self.zip_op_rx = Some(rx);
+        thread::spawn(move || {
+            let result = ops::extract_zip_all(&zip_path, &dest, &i18n)
+                .map(|p| ZipOpResult::Info(i18n.extracted_to(&p.to_string_lossy())))
+                .unwrap_or_else(ZipOpResult::Error);
+            let _ = tx.send(result);
+        });
+    }
+
+    fn start_extract_entry(&mut self, archive_path: PathBuf, entry_index: usize) {
+        let dest = self.current_path.clone();
+        let i18n = self.i18n();
+        let (tx, rx) = mpsc::channel();
+        self.zip_op_rx = Some(rx);
+        thread::spawn(move || {
+            let result = ops::extract_zip_entry(&archive_path, entry_index, &dest, &i18n)
+                .map(|p| ZipOpResult::Info(i18n.extracted_to(&p.to_string_lossy())))
+                .unwrap_or_else(ZipOpResult::Error);
+            let _ = tx.send(result);
+        });
+    }
+
+    fn start_open_zip_entry(&mut self, archive_path: PathBuf, entry_index: usize) {
+        let i18n = self.i18n();
+        let (tx, rx) = mpsc::channel();
+        self.zip_op_rx = Some(rx);
+        thread::spawn(move || {
+            match ops::extract_zip_entry_to_temp(&archive_path, entry_index, &i18n) {
+                Ok(path) => {
+                    let _ = open::that(&path);
+                    let _ = tx.send(ZipOpResult::Info(i18n.extracted_to(&path.to_string_lossy())));
+                }
+                Err(err) => { let _ = tx.send(ZipOpResult::Error(err)); }
+            }
+        });
+    }
+
     fn delete_items(&mut self, paths: Vec<PathBuf>) {
         if paths.is_empty() { return; }
         let i18n = self.i18n();
+        let mut first_error = None;
         for path in &paths {
             match fs::send_to_trash(path, &i18n) {
                 Ok(()) => { self.invalidate_ancestors(path); self.global_results.retain(|i| &i.path != path); }
-                Err(e) => self.error_message = Some(e),
+                Err(e) => { if first_error.is_none() { first_error = Some(e); } }
             }
         }
         self.selected.clear();
         self.selection_anchor = None;
         let current = self.current_path.clone();
         self.navigate_to(current, false);
+        if let Some(err) = first_error {
+            self.error_message = Some(err);
+        }
+    }
+}
+
+fn format_operation_message(i18n: &I18n, count: usize, moved: bool) -> String {
+    match i18n.lang {
+        Language::Spanish => {
+            if moved {
+                format!("{} elementos movidos.", count)
+            } else {
+                format!("{} elementos copiados.", count)
+            }
+        }
+        Language::English => {
+            if moved {
+                format!("{} items moved.", count)
+            } else {
+                format!("{} items copied.", count)
+            }
+        }
     }
 }
 
@@ -613,12 +933,18 @@ mod tests {
             selection_anchor: None,
             focus_search: false,
             sort_mode: SortMode::SizeDesc,
+            sort_descending: true,
             search_scope: SearchScope::CurrentFolder,
             search_text: String::new(),
             extension_filter: None,
+            show_hidden: false,
             show_right_panel: true,
             right_tab: RightTab::Preview,
             preview: PreviewContent::Empty,
+            archive_filter: String::new(),
+            clipboard: None,
+            modal: None,
+            info_message: None,
             global_results: Vec::new(),
             searching: false,
             disks: Vec::new(),
@@ -630,6 +956,7 @@ mod tests {
             search_rx: None,
             search_cancel: None,
             scan_rx: None,
+            zip_op_rx: None,
         };
         state.navigate_to(initial, false);
         state
@@ -700,12 +1027,17 @@ mod tests {
         let ctx = egui::Context::default();
         let mut state = test_state(root);
 
-        // Default is SizeDesc
+        // Default is size descending
         assert_eq!(state.entries[0].name, "b.txt");
 
         state.apply(Action::ChangeSort(SortMode::Name), &ctx);
         assert_eq!(state.entries[0].name, "a.rs");
 
+        // Clicking the same column toggles direction
+        state.apply(Action::ChangeSort(SortMode::Name), &ctx);
+        assert_eq!(state.entries[0].name, "b.txt");
+
+        state.apply(Action::ChangeSort(SortMode::Name), &ctx);
         assert_eq!(state.lang, Language::Spanish);
         state.apply(Action::ToggleLanguage, &ctx);
         assert_eq!(state.lang, Language::English);
@@ -778,5 +1110,74 @@ mod tests {
             PreviewContent::Archive(a) => assert!(a.selected.is_none()),
             _ => panic!("expected archive preview"),
         }
+    }
+
+    #[test]
+    fn test_modal_create_folder_rename_and_delete() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        std::fs::write(root.join("file.txt"), b"x").unwrap();
+
+        let ctx = egui::Context::default();
+        let mut state = test_state(root.clone());
+
+        state.apply(Action::PromptNewFolder, &ctx);
+        state.apply(Action::UpdateModalInput("nueva".to_string()), &ctx);
+        state.apply(Action::ConfirmModal, &ctx);
+        assert!(root.join("nueva").is_dir());
+
+        state.apply(Action::PromptRename(root.join("file.txt")), &ctx);
+        state.apply(Action::UpdateModalInput("renombrado.txt".to_string()), &ctx);
+        state.apply(Action::ConfirmModal, &ctx);
+        assert!(!root.join("file.txt").exists());
+        assert!(root.join("renombrado.txt").is_file());
+
+        state.apply(Action::PromptDelete(vec![root.join("renombrado.txt")]), &ctx);
+        assert!(state.modal.is_some());
+        state.apply(Action::ConfirmModal, &ctx);
+        assert!(!root.join("renombrado.txt").exists());
+    }
+
+    #[test]
+    fn test_clipboard_copy_and_move() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let sub = root.join("sub");
+        std::fs::create_dir(&sub).unwrap();
+        std::fs::write(root.join("move.txt"), b"data").unwrap();
+
+        let ctx = egui::Context::default();
+        let mut state = test_state(root.clone());
+
+        state.apply(Action::CutItems(vec![root.join("move.txt")]), &ctx);
+        state.apply(Action::NavigateTo(sub.clone()), &ctx);
+        state.apply(Action::PasteItems, &ctx);
+        assert!(!root.join("move.txt").exists());
+        assert!(sub.join("move.txt").is_file());
+
+        state.apply(Action::NavigateTo(root.clone()), &ctx);
+        state.apply(Action::CopyItems(vec![sub.join("move.txt")]), &ctx);
+        state.apply(Action::PasteItems, &ctx);
+        assert!(root.join("move.txt").is_file());
+        assert!(sub.join("move.txt").is_file());
+    }
+
+    #[test]
+    fn test_hidden_filter_and_keyboard_selection() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        std::fs::write(root.join("a.txt"), b"a").unwrap();
+        std::fs::write(root.join("b.txt"), b"b").unwrap();
+        std::fs::write(root.join(".hidden"), b"h").unwrap();
+
+        let ctx = egui::Context::default();
+        let mut state = test_state(root);
+        assert!(state.visible_items().iter().all(|i| i.name != ".hidden"));
+
+        state.apply(Action::ToggleHidden, &ctx);
+        assert!(state.visible_items().iter().any(|i| i.name == ".hidden"));
+
+        state.apply(Action::MoveSelection(1), &ctx);
+        assert_eq!(state.selected.len(), 1);
     }
 }

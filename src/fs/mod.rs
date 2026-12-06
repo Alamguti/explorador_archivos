@@ -1,5 +1,6 @@
 ﻿use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Debug)]
 pub struct FileItem {
@@ -7,9 +8,11 @@ pub struct FileItem {
     pub path: PathBuf,
     pub relative_path: String,
     pub is_dir: bool,
+    pub is_hidden: bool,
     pub extension: String,
     pub kind_label: String,
     pub size_bytes: u64,
+    pub modified: Option<SystemTime>,
 }
 
 #[derive(Clone, Default, Debug)]
@@ -24,6 +27,7 @@ pub struct ScanResult {
     pub extensions_by_folder: HashMap<PathBuf, HashMap<String, ExtensionStat>>,
 }
 
+pub mod ops;
 pub mod preview_loader;
 pub mod scanner;
 pub mod search;
@@ -77,6 +81,49 @@ pub fn is_zip_extension(ext: &str) -> bool {
     matches!(ext, "zip" | "cbz")
 }
 
+pub fn is_hidden_entry(name: &str, metadata: Option<&std::fs::Metadata>) -> bool {
+    if name.starts_with('.') {
+        return true;
+    }
+    #[cfg(windows)]
+    if let Some(meta) = metadata {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+        return (meta.file_attributes() & FILE_ATTRIBUTE_HIDDEN) != 0;
+    }
+    #[cfg(not(windows))]
+    let _ = metadata;
+    false
+}
+
+pub fn format_date(time: Option<SystemTime>) -> String {
+    let Some(t) = time else {
+        return String::from("—");
+    };
+    let Ok(dur) = t.duration_since(UNIX_EPOCH) else {
+        return String::from("—");
+    };
+    let secs = dur.as_secs() as i64;
+    let days = secs.div_euclid(86400);
+    let day_secs = secs.rem_euclid(86400);
+    let hour = day_secs / 3600;
+    let min = (day_secs % 3600) / 60;
+
+    // Howard Hinnant's civil-from-days algorithm (UTC)
+    let z = days + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = (z - era * 146097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+
+    format!("{:04}-{:02}-{:02} {:02}:{:02}", y, m, d, hour, min)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,5 +162,17 @@ mod tests {
         assert_eq!(classify_kind(false, "png", &en), en.image("PNG"));
         assert_eq!(classify_kind(false, "rs", &en), en.source_code("RS"));
         assert_eq!(classify_kind(false, "xyz", &en), en.file_with_ext("XYZ"));
+    }
+
+    #[test]
+    fn test_format_date_and_hidden() {
+        assert_eq!(format_date(None), "—");
+        assert_eq!(format_date(Some(UNIX_EPOCH)), "1970-01-01 00:00");
+        // 2024-02-29 12:34 UTC -> 1709210040
+        let leap = UNIX_EPOCH + std::time::Duration::from_secs(1709210040);
+        assert_eq!(format_date(Some(leap)), "2024-02-29 12:34");
+
+        assert!(is_hidden_entry(".gitignore", None));
+        assert!(!is_hidden_entry("notes.txt", None));
     }
 }
