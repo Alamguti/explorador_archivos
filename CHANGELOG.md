@@ -7,6 +7,18 @@ el proyecto usa [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Añadido
+
+- Fechas mostradas en la hora local del sistema.
+- Copia y movimiento en segundo plano con barra de progreso, archivo actual y
+  botón/tecla para cancelar.
+- Persistencia del idioma, carpeta, orden, filtros de ocultos, panel derecho y
+  tamaño/posición de la ventana entre ejecuciones.
+- Límites de seguridad al extraer ZIP (100.000 entradas y 8 GiB) para evitar
+  bombas de descompresión.
+- Los errores al abrir archivos o entradas ZIP ahora se muestran en la interfaz.
+- Copia y movimiento de archivos con nombres no UTF-8 conservando el nombre.
+
 ### Documentación
 
 - README con badges, descarga, verificación SHA-256 y aviso de SmartScreen.

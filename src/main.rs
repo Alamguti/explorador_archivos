@@ -13,6 +13,7 @@ use ui::ExplorerApp;
 fn main() -> eframe::Result<()> {
     let title = I18n::new(Language::default()).app_title();
     let options = eframe::NativeOptions {
+        persist_window: true,
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1150.0, 680.0])
             .with_title(title),
@@ -24,7 +25,7 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(|cc| {
             egui_extras::install_image_loaders(&cc.egui_ctx);
-            Ok(Box::new(ExplorerApp::default()))
+            Ok(Box::new(ExplorerApp::new(cc)))
         }),
     )
 }

@@ -8,17 +8,31 @@ use eframe::egui;
 use crate::action::Action;
 use crate::state::{AppState, ModalKind};
 
-#[derive(Default)]
 pub struct ExplorerApp {
     pub state: AppState,
 }
 
+impl ExplorerApp {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        Self {
+            state: AppState::new(cc),
+        }
+    }
+}
+
 impl eframe::App for ExplorerApp {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.state.save_settings(storage);
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let mut actions: Vec<Action> = Vec::new();
         let modal_open = self.state.modal.is_some();
+        let copying = self.state.is_copying();
 
-        if modal_open {
+        if copying && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            actions.push(Action::CancelCopy);
+        } else if modal_open {
             if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 actions.push(Action::CancelModal);
             } else if ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -97,7 +111,7 @@ impl eframe::App for ExplorerApp {
                         {
                             actions.push(Action::OpenItem(item.clone()));
                         } else {
-                            let _ = open::that(&path);
+                            actions.push(Action::OpenPath(path));
                         }
                     }
                 }
@@ -135,12 +149,60 @@ impl eframe::App for ExplorerApp {
             actions.extend(file_list::draw(ui, &self.state));
         });
 
+        actions.extend(draw_copy_progress(ctx, &self.state));
         actions.extend(draw_modal(ctx, &self.state));
 
         for action in actions {
             self.state.apply(action, ctx);
         }
     }
+}
+
+fn draw_copy_progress(ctx: &egui::Context, state: &AppState) -> Vec<Action> {
+    let mut actions = Vec::new();
+    let Some(progress) = &state.copy_progress else {
+        return actions;
+    };
+    let t = state.i18n();
+
+    egui::Window::new(if state.is_moving() {
+        t.moving()
+    } else {
+        t.copying()
+    })
+    .collapsible(false)
+    .resizable(false)
+    .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+    .show(ctx, |ui| {
+        let file_fraction = if progress.file_total > 0 {
+            progress.file_copied as f32 / progress.file_total as f32
+        } else {
+            0.0
+        };
+        let overall = if progress.total > 0 {
+            (progress.index as f32 + file_fraction) / progress.total as f32
+        } else {
+            0.0
+        };
+        ui.add(
+            egui::ProgressBar::new(overall.clamp(0.0, 1.0))
+                .desired_width(340.0)
+                .show_percentage(),
+        );
+        if !progress.name.is_empty() {
+            ui.label(t.copying_item(
+                (progress.index + 1).min(progress.total),
+                progress.total,
+                &progress.name,
+            ));
+        }
+        ui.add_space(6.0);
+        if ui.button(t.cancel()).clicked() {
+            actions.push(Action::CancelCopy);
+        }
+    });
+
+    actions
 }
 
 fn draw_modal(ctx: &egui::Context, state: &AppState) -> Vec<Action> {

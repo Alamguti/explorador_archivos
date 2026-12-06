@@ -11,7 +11,9 @@ keywords = ["file-manager", "explorer", "egui", "gui", "zip"]
 categories = ["gui"]
 
 [dependencies]
-eframe = "0.29"      
+eframe = { version = "0.29", features = ["persistence"] }
+serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 open = "5.3"         
 trash = "5.1"        
 sysinfo = "0.32"

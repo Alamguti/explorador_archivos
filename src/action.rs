@@ -18,6 +18,7 @@ pub enum Action {
         shift: bool,
     },
     OpenItem(FileItem),
+    OpenPath(PathBuf),
     OpenArchiveEntry {
         archive_path: PathBuf,
         entry_index: usize,
@@ -32,6 +33,7 @@ pub enum Action {
     CopyItems(Vec<PathBuf>),
     CutItems(Vec<PathBuf>),
     PasteItems,
+    CancelCopy,
     CopyPath(PathBuf),
     PromptNewFolder,
     PromptRename(PathBuf),
