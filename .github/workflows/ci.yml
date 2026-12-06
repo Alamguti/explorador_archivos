@@ -65,7 +65,14 @@ jobs:
       - name: Empaquetar ejecutable
         run: Compress-Archive -Path target/x86_64-pc-windows-msvc/release/explorador_archivos.exe -DestinationPath explorador_archivos-win64.zip
 
+      - name: Generar checksum SHA-256
+        run: |
+          $hash = (Get-FileHash explorador_archivos-win64.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  explorador_archivos-win64.zip" | Out-File -FilePath SHA256SUMS.txt -Encoding ascii
+
       - name: Publicar en GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: explorador_archivos-win64.zip
+          files: |
+            explorador_archivos-win64.zip
+            SHA256SUMS.txt

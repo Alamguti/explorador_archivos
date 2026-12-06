@@ -2,6 +2,13 @@
 name = "explorador_archivos"
 version = "0.1.0"
 edition = "2021"
+description = "Explorador de archivos en Rust (egui): análisis de tamaños, búsqueda, vista previa y gestión de ZIP. Multiplataforma."
+license = "MIT"
+repository = "https://github.com/Alamguti/explorador_archivos"
+readme = "README.md"
+authors = ["alam"]
+keywords = ["file-manager", "explorer", "egui", "gui", "zip"]
+categories = ["gui"]
 
 [dependencies]
 eframe = "0.29"      

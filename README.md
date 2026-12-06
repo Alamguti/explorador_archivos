@@ -2,9 +2,43 @@
 
 Aplicación de escritorio para explorar el sistema de archivos, analizar tamaños de carpetas por extensión, previsualizar contenido y gestionar archivos (copiar, mover, renombrar, comprimir y extraer ZIP). Escrita en **Rust** con **egui/eframe**, con interfaz bilingüe **ES/EN**.
 
+[![CI](https://github.com/Alamguti/explorador_archivos/actions/workflows/ci.yml/badge.svg)](https://github.com/Alamguti/explorador_archivos/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Alamguti/explorador_archivos)](https://github.com/Alamguti/explorador_archivos/releases)
+[![License: MIT](https://img.shields.io/badge/licencia-MIT-yellow.svg)](LICENSE)
 ![Rust](https://img.shields.io/badge/Rust-2021-orange)
 ![egui](https://img.shields.io/badge/egui-0.29-blue)
 ![Platform](https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-multiplataforma-lightgrey)
+
+## Descarga
+
+Los binarios para Windows se publican en la sección
+[**Releases**](https://github.com/Alamguti/explorador_archivos/releases).
+Descarga `explorador_archivos-win64.zip`, descomprímelo y ejecuta
+`explorador_archivos.exe`.
+
+> **Aviso de SmartScreen:** el ejecutable no está firmado digitalmente, por lo que
+> Windows puede mostrar *«Windows protegió su PC»* la primera vez que se ejecuta.
+> No es un indicio de malware: es la falta de reputación de un binario nuevo.
+> Puedes continuar con **Más información → Ejecutar de todas formas**, o
+> desbloquear el archivo antes de ejecutarlo:
+>
+> ```powershell
+> Unblock-File .\explorador_archivos.exe
+> ```
+>
+> Si el proyecto crece, la solución definitiva es firmar las releases con un
+> certificado de firma de código (OV o Azure Artifact Signing).
+
+### Verificar la descarga
+
+Cada release incluye un archivo `SHA256SUMS.txt`. Para comprobar la integridad
+del ZIP en Windows:
+
+```powershell
+Get-FileHash .\explorador_archivos-win64.zip -Algorithm SHA256
+```
+
+Compara el resultado con la línea correspondiente de `SHA256SUMS.txt`.
 
 ## Características
 
@@ -26,7 +60,8 @@ Aplicación de escritorio para explorar el sistema de archivos, analizar tamaño
 - **Linux**: dependencias del sistema para egui:
 
   ```bash
-  sudo apt install libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
+  sudo apt install libxkbcommon-dev libwayland-dev libx11-dev \
+    libxcursor-dev libxi-dev libxrandr-dev libgl1-mesa-dev
   ```
 
 - **macOS**: Xcode Command Line Tools.
@@ -103,6 +138,19 @@ src/
     ├── file_list.rs     # Lista virtualizada de archivos
     └── right_panel.rs   # Vista previa y resumen de extensiones
 ```
+
+## Privacidad
+
+La aplicación **no** realiza peticiones de red, no envía telemetría y no recopila
+datos. Todo el procesamiento (escaneo, búsqueda, vistas previas y operaciones con
+ZIP) ocurre localmente en tu equipo.
+
+## Aviso
+
+Esta herramienta **mueve, renombra, comprime y elimina archivos** del usuario. El
+borrado se envía a la papelera del sistema y las acciones destructivas piden
+confirmación, pero conviene **hacer copia de seguridad** de los datos importantes
+antes de usarla. Úsala bajo tu responsabilidad.
 
 ## Licencia
 

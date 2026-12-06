@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Preguntas y ayuda
+    url: https://github.com/Alamguti/explorador_archivos/discussions
+    about: Para dudas de uso, ideas o preguntas generales, usa Discussions.
+  - name: Seguridad
+    url: https://github.com/Alamguti/explorador_archivos/security/advisories/new
+    about: Para vulnerabilidades, abre un aviso privado (no un issue público).
