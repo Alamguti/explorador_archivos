@@ -11,7 +11,7 @@ keywords = ["file-manager", "explorer", "egui", "gui", "zip"]
 categories = ["gui"]
 
 [dependencies]
-eframe = "0.29"      
+eframe = "0.38"      
 open = "5.3"         
 trash = "5.1"        
 sysinfo = "0.32"
