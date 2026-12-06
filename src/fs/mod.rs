@@ -91,7 +91,13 @@ pub fn is_hidden_entry(name: &str, metadata: Option<&std::fs::Metadata>) -> bool
         const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
         return (meta.file_attributes() & FILE_ATTRIBUTE_HIDDEN) != 0;
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    if let Some(meta) = metadata {
+        use std::os::macos::fs::MetadataExt;
+        const UF_HIDDEN: u32 = 0x8000;
+        return (meta.st_flags() & UF_HIDDEN) != 0;
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = metadata;
     false
 }

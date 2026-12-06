@@ -133,12 +133,23 @@ pub struct AppState {
     zip_op_rx: Option<Receiver<ZipOpResult>>,
 }
 
+fn initial_dir() -> PathBuf {
+    if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+        return PathBuf::from(home);
+    }
+    #[cfg(windows)]
+    {
+        PathBuf::from("C:\\")
+    }
+    #[cfg(not(windows))]
+    {
+        PathBuf::from("/")
+    }
+}
+
 impl Default for AppState {
     fn default() -> Self {
-        let initial = std::env::var_os("USERPROFILE")
-            .or_else(|| std::env::var_os("HOME"))
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("C:\\"));
+        let initial = initial_dir();
 
         let mut state = Self {
             lang: Language::default(), // Spanish by default

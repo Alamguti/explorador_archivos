@@ -1,4 +1,6 @@
-﻿mod action;
+﻿#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod action;
 mod fs;
 mod i18n;
 mod state;

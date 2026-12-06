@@ -5,6 +5,7 @@ use crate::state::{SearchScope, SortMode, RightTab};
 
 #[derive(Clone, Debug)]
 pub enum Action {
+    #[allow(dead_code)]
     NavigateTo(PathBuf),
     NavigateDirect(PathBuf),
     GoBack,

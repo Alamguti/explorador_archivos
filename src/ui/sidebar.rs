@@ -12,32 +12,25 @@ pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
     ui.heading(t.quick_access());
     ui.separator();
 
-    let home = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(PathBuf::from);
-    let onedrive = std::env::var_os("OneDrive")
-        .or_else(|| std::env::var_os("OneDriveConsumer"))
-        .map(PathBuf::from);
-
     let mut access: Vec<(&str, PathBuf)> = Vec::new();
-    if let Some(home) = &home {
-        access.push((t.home(), home.clone()));
+    if let Some(path) = dirs::home_dir() {
+        access.push((t.home(), path));
     }
-    let mut push_known = |label: &'static str, folder: &str| {
-        if let Some(home) = &home {
-            let path = home.join(folder);
-            if path.is_dir() {
-                access.push((label, path));
-            }
-        }
-    };
-    push_known(t.desktop(), "Desktop");
-    push_known(t.documents(), "Documents");
-    push_known(t.downloads(), "Downloads");
-    if let Some(path) = onedrive {
-        if path.is_dir() {
-            access.push(("☁ OneDrive", path));
-        }
+    if let Some(path) = dirs::desktop_dir() {
+        access.push((t.desktop(), path));
+    }
+    if let Some(path) = dirs::document_dir() {
+        access.push((t.documents(), path));
+    }
+    if let Some(path) = dirs::download_dir() {
+        access.push((t.downloads(), path));
+    }
+    if let Some(path) = std::env::var_os("OneDrive")
+        .or_else(|| std::env::var_os("OneDriveConsumer"))
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+    {
+        access.push(("☁ OneDrive", path));
     }
 
     for (name, path) in access {
@@ -55,8 +48,13 @@ pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
         let total = disk.total_bytes as f32;
         let used = disk.total_bytes.saturating_sub(disk.available_bytes);
         let ratio = if total > 0.0 { (used as f32) / total } else { 0.0 };
-        let mount = disk.mount_point.to_string_lossy().to_string();
-        let label = t.local_disk(mount.trim_end_matches('\\'));
+        let mount = disk.mount_point.display().to_string();
+        let shown = if mount == "/" {
+            mount
+        } else {
+            mount.trim_end_matches(|c| c == '\\' || c == '/').to_string()
+        };
+        let label = t.local_disk(&shown);
         if ui.selectable_label(state.current_path.starts_with(&disk.mount_point), label).clicked() {
             actions.push(Action::NavigateDirect(disk.mount_point.clone()));
         }
