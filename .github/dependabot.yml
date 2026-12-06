@@ -9,6 +9,22 @@ updates:
       prefix: "chore(deps)"
     labels:
       - dependencies
+    ignore:
+      # Los saltos de versión de la pila gráfica rompen la API; se actualizan a mano.
+      - dependency-name: "eframe"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "egui"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "egui_extras"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "sysinfo"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "dirs"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "image"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "zip"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -20,3 +36,10 @@ updates:
     labels:
       - dependencies
       - ci
+    ignore:
+      - dependency-name: "actions/checkout"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "softprops/action-gh-release"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Swatinem/rust-cache"
+        update-types: ["version-update:semver-major"]
