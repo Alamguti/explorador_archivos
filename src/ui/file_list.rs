@@ -22,11 +22,7 @@ fn extension_color(ext: &str) -> egui::Color32 {
     }
 }
 
-fn draw_icon(ui: &mut egui::Ui, item: &FileItem) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
-    if !ui.is_rect_visible(rect) {
-        return;
-    }
+fn draw_fallback_icon(ui: &mut egui::Ui, rect: egui::Rect, item: &FileItem) {
     let p = ui.painter();
     if item.is_dir {
         let tab = egui::Rect::from_min_max(
@@ -52,6 +48,24 @@ fn draw_icon(ui: &mut egui::Ui, item: &FileItem) {
         );
         p.rect_filled(stripe, 1.0, accent);
     }
+}
+
+fn draw_icon(ui: &mut egui::Ui, item: &FileItem, state: &AppState) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let key = crate::fs::icons::icon_key(&item.path, item.is_dir, &item.extension);
+    if let Some(Some(tex)) = state.icon_texture(&key) {
+        ui.painter().image(
+            tex.id(),
+            rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
+        return;
+    }
+    draw_fallback_icon(ui, rect, item);
 }
 
 fn sort_arrow(state: &AppState, mode: SortMode) -> &'static str {
@@ -192,7 +206,7 @@ pub fn draw(ui: &mut egui::Ui, state: &AppState) -> Vec<Action> {
                 };
 
                 ui.horizontal(|ui| {
-                    draw_icon(ui, item);
+                    draw_icon(ui, item, state);
                     let name_text = if item.is_hidden {
                         egui::RichText::new(&item.name)
                             .color(egui::Color32::from_gray(130))

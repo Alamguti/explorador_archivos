@@ -149,6 +149,8 @@ impl eframe::App for ExplorerApp {
             actions.extend(file_list::draw(ui, &self.state));
         });
 
+        self.state.request_visible_icons();
+
         actions.extend(draw_copy_progress(ctx, &self.state));
         actions.extend(draw_modal(ctx, &self.state));
 

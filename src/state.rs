@@ -150,6 +150,28 @@ struct SavedSettings {
     show_right_panel: bool,
 }
 
+#[derive(Default)]
+pub struct IconCache {
+    textures: HashMap<String, Option<egui::TextureHandle>>,
+    pending: HashSet<String>,
+}
+
+impl IconCache {
+    pub fn get(&self, key: &str) -> Option<Option<egui::TextureHandle>> {
+        self.textures.get(key).cloned()
+    }
+    pub fn mark_pending(&mut self, key: String) {
+        self.pending.insert(key);
+    }
+    pub fn is_pending(&self, key: &str) -> bool {
+        self.pending.contains(key)
+    }
+    pub fn insert(&mut self, key: String, tex: Option<egui::TextureHandle>) {
+        self.pending.remove(&key);
+        self.textures.insert(key, tex);
+    }
+}
+
 pub struct AppState {
     pub lang: Language,
     pub current_path: PathBuf,
@@ -191,6 +213,9 @@ pub struct AppState {
     copy_cancel: Option<Arc<AtomicBool>>,
     copy_is_cut: bool,
     copy_destination: Option<PathBuf>,
+    pub icon_cache: IconCache,
+    icon_tx: Option<mpsc::Sender<(String, Option<egui::ColorImage>)>>,
+    icon_rx: Option<Receiver<(String, Option<egui::ColorImage>)>>,
 }
 
 fn initial_dir() -> PathBuf {
@@ -251,6 +276,9 @@ impl Default for AppState {
             copy_cancel: None,
             copy_is_cut: false,
             copy_destination: None,
+            icon_cache: IconCache::default(),
+            icon_tx: None,
+            icon_rx: None,
         };
         state.navigate_to(initial, false);
         state
@@ -672,6 +700,34 @@ impl AppState {
                 }
                 None => {}
             }
+            ctx.request_repaint();
+        }
+
+        // iconos del sistema
+        let mut icon_updates = 0;
+        if let Some(rx) = &self.icon_rx {
+            while icon_updates < 200 {
+                match rx.try_recv() {
+                    Ok((key, color_image)) => {
+                        let texture = color_image.map(|img| {
+                            ctx.load_texture(
+                                format!("icon_{}", key),
+                                img,
+                                egui::TextureOptions::LINEAR,
+                            )
+                        });
+                        self.icon_cache.insert(key, texture);
+                        icon_updates += 1;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        self.icon_rx = None;
+                        break;
+                    }
+                }
+            }
+        }
+        if icon_updates > 0 {
             ctx.request_repaint();
         }
 
@@ -1143,6 +1199,53 @@ impl AppState {
         self.search_scope != SearchScope::CurrentFolder && !self.search_text.trim().is_empty()
     }
 
+    pub fn icon_texture(&self, key: &str) -> Option<Option<egui::TextureHandle>> {
+        self.icon_cache.get(key)
+    }
+
+    pub fn request_visible_icons(&mut self) {
+        let items: Vec<FileItem> = self
+            .visible_items()
+            .into_iter()
+            .take(200)
+            .cloned()
+            .collect();
+        let refs: Vec<&FileItem> = items.iter().collect();
+        self.request_icons_for(&refs);
+    }
+
+    pub fn request_icons_for(&mut self, items: &[&FileItem]) {
+        let mut requests = Vec::new();
+        for item in items {
+            let key = crate::fs::icons::icon_key(&item.path, item.is_dir, &item.extension);
+            if self.icon_cache.get(&key).is_some() || self.icon_cache.is_pending(&key) {
+                continue;
+            }
+            self.icon_cache.mark_pending(key.clone());
+            requests.push(crate::fs::icons::IconRequest {
+                key,
+                path: item.path.clone(),
+                is_dir: item.is_dir,
+                extension: item.extension.clone(),
+            });
+            if requests.len() >= 120 {
+                break;
+            }
+        }
+        if requests.is_empty() {
+            return;
+        }
+        let tx = if let Some(tx) = &self.icon_tx {
+            tx.clone()
+        } else {
+            let (tx, rx) = mpsc::channel();
+            self.icon_rx = Some(rx);
+            self.icon_tx = Some(tx.clone());
+            tx
+        };
+        crate::fs::icons::spawn_icon_loader(requests, tx);
+    }
+
     pub fn extension_summary(&self) -> Vec<ExtensionStat> {
         let mut acc: HashMap<String, ExtensionStat> = HashMap::new();
         let no_ext = self.i18n().no_extension().to_string();
@@ -1446,6 +1549,9 @@ mod tests {
             copy_cancel: None,
             copy_is_cut: false,
             copy_destination: None,
+            icon_cache: IconCache::default(),
+            icon_tx: None,
+            icon_rx: None,
         };
         state.navigate_to(initial, false);
         state

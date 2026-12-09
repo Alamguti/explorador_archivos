@@ -27,6 +27,7 @@ pub struct ScanResult {
     pub extensions_by_folder: HashMap<PathBuf, HashMap<String, ExtensionStat>>,
 }
 
+pub mod icons;
 pub mod ops;
 pub mod preview_loader;
 pub mod scanner;
