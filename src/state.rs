@@ -1,4 +1,5 @@
 use eframe::egui;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,7 +19,7 @@ use crate::fs::search::{parse_min_size, search_recursive};
 use crate::fs::{self, ExtensionStat, FileItem, ScanResult};
 use crate::i18n::{I18n, Language};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum SortMode {
     Name,
     SizeDesc,
@@ -26,7 +27,7 @@ pub enum SortMode {
     Modified,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum SearchScope {
     CurrentFolder,
     Subfolders,
@@ -133,6 +134,44 @@ enum ZipOpResult {
     Error(String),
 }
 
+enum CopyMessage {
+    Progress(ops::CopyProgress),
+    Done(Result<ops::CopyOutcome, String>),
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedSettings {
+    lang: Language,
+    current_path: PathBuf,
+    sort_mode: SortMode,
+    sort_descending: bool,
+    search_scope: SearchScope,
+    show_hidden: bool,
+    show_right_panel: bool,
+}
+
+#[derive(Default)]
+pub struct IconCache {
+    textures: HashMap<String, Option<egui::TextureHandle>>,
+    pending: HashSet<String>,
+}
+
+impl IconCache {
+    pub fn get(&self, key: &str) -> Option<Option<egui::TextureHandle>> {
+        self.textures.get(key).cloned()
+    }
+    pub fn mark_pending(&mut self, key: String) {
+        self.pending.insert(key);
+    }
+    pub fn is_pending(&self, key: &str) -> bool {
+        self.pending.contains(key)
+    }
+    pub fn insert(&mut self, key: String, tex: Option<egui::TextureHandle>) {
+        self.pending.remove(&key);
+        self.textures.insert(key, tex);
+    }
+}
+
 pub struct AppState {
     pub lang: Language,
     pub current_path: PathBuf,
@@ -169,6 +208,14 @@ pub struct AppState {
     search_cancel: Option<Arc<AtomicBool>>,
     scan_rx: Option<Receiver<(PathBuf, ScanResult)>>,
     zip_op_rx: Option<Receiver<ZipOpResult>>,
+    pub copy_progress: Option<ops::CopyProgress>,
+    copy_rx: Option<Receiver<CopyMessage>>,
+    copy_cancel: Option<Arc<AtomicBool>>,
+    copy_is_cut: bool,
+    copy_destination: Option<PathBuf>,
+    pub icon_cache: IconCache,
+    icon_tx: Option<mpsc::Sender<(String, Option<egui::ColorImage>)>>,
+    icon_rx: Option<Receiver<(String, Option<egui::ColorImage>)>>,
 }
 
 fn initial_dir() -> PathBuf {
@@ -224,6 +271,14 @@ impl Default for AppState {
             search_cancel: None,
             scan_rx: None,
             zip_op_rx: None,
+            copy_progress: None,
+            copy_rx: None,
+            copy_cancel: None,
+            copy_is_cut: false,
+            copy_destination: None,
+            icon_cache: IconCache::default(),
+            icon_tx: None,
+            icon_rx: None,
         };
         state.navigate_to(initial, false);
         state
@@ -231,6 +286,57 @@ impl Default for AppState {
 }
 
 impl AppState {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let mut state = Self::default();
+        if let Some(storage) = cc.storage {
+            if let Some(saved) = eframe::get_value::<SavedSettings>(storage, "explorer_settings") {
+                state.apply_saved(saved);
+            }
+        }
+        state
+    }
+
+    fn apply_saved(&mut self, saved: SavedSettings) {
+        self.lang = saved.lang;
+        self.sort_mode = saved.sort_mode;
+        self.sort_descending = saved.sort_descending;
+        self.search_scope = saved.search_scope;
+        self.show_hidden = saved.show_hidden;
+        self.show_right_panel = saved.show_right_panel;
+
+        let i18n = self.i18n();
+        for item in &mut self.entries {
+            item.kind_label = fs::classify_kind(item.is_dir, &item.extension, &i18n);
+        }
+        let path = saved.current_path;
+        if path.is_dir() {
+            self.navigate_to(path, false);
+        } else {
+            self.apply_sort();
+        }
+    }
+
+    pub fn save_settings(&self, storage: &mut dyn eframe::Storage) {
+        let saved = SavedSettings {
+            lang: self.lang,
+            current_path: self.current_path.clone(),
+            sort_mode: self.sort_mode,
+            sort_descending: self.sort_descending,
+            search_scope: self.search_scope,
+            show_hidden: self.show_hidden,
+            show_right_panel: self.show_right_panel,
+        };
+        eframe::set_value(storage, "explorer_settings", &saved);
+    }
+
+    pub fn is_copying(&self) -> bool {
+        self.copy_progress.is_some()
+    }
+
+    pub fn is_moving(&self) -> bool {
+        self.copy_is_cut
+    }
+
     pub fn i18n(&self) -> I18n {
         I18n::new(self.lang)
     }
@@ -272,9 +378,10 @@ impl AppState {
                     }
                     self.navigate_to(item.path, true);
                 } else {
-                    let _ = open::that(&item.path);
+                    self.open_path(&item.path);
                 }
             }
+            Action::OpenPath(path) => self.open_path(&path),
             Action::OpenArchiveEntry {
                 archive_path,
                 entry_index,
@@ -318,6 +425,7 @@ impl AppState {
             Action::CopyItems(paths) => self.set_clipboard(paths, false),
             Action::CutItems(paths) => self.set_clipboard(paths, true),
             Action::PasteItems => self.paste_clipboard(),
+            Action::CancelCopy => self.cancel_copy(),
             Action::CopyPath(path) => {
                 ctx.copy_text(path.to_string_lossy().to_string());
                 self.info_message = Some(self.i18n().path_copied().to_string());
@@ -534,6 +642,92 @@ impl AppState {
                 ZipOpResult::Info(msg) => self.info_message = Some(msg),
                 ZipOpResult::Error(err) => self.error_message = Some(err),
             }
+            ctx.request_repaint();
+        }
+
+        // copy / move progress
+        let mut progress_update = None;
+        let mut copy_finished: Option<Result<ops::CopyOutcome, String>> = None;
+        let mut copy_disconnected = false;
+        if let Some(rx) = &self.copy_rx {
+            loop {
+                match rx.try_recv() {
+                    Ok(CopyMessage::Progress(progress)) => progress_update = Some(progress),
+                    Ok(CopyMessage::Done(result)) => {
+                        copy_finished = Some(result);
+                        break;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        copy_disconnected = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some(progress) = progress_update {
+            self.copy_progress = Some(progress);
+            ctx.request_repaint();
+        }
+        if copy_finished.is_some() || copy_disconnected {
+            self.copy_rx = None;
+            self.copy_cancel = None;
+            self.copy_progress = None;
+            let is_cut = self.copy_is_cut;
+            let dest = self.copy_destination.take();
+            match copy_finished {
+                Some(Ok(ops::CopyOutcome::Completed(processed))) => {
+                    if is_cut {
+                        self.clipboard = None;
+                    }
+                    if let Some(dest) = dest {
+                        self.navigate_to(dest, false);
+                    }
+                    let i18n = self.i18n();
+                    self.info_message = Some(format_operation_message(&i18n, processed, is_cut));
+                }
+                Some(Ok(ops::CopyOutcome::Cancelled)) => {
+                    if let Some(dest) = dest {
+                        self.navigate_to(dest, false);
+                    }
+                    self.info_message = Some(self.i18n().operation_cancelled().to_string());
+                }
+                Some(Err(err)) => {
+                    if let Some(dest) = dest {
+                        self.navigate_to(dest, false);
+                    }
+                    self.error_message = Some(err);
+                }
+                None => {}
+            }
+            ctx.request_repaint();
+        }
+
+        // iconos del sistema
+        let mut icon_updates = 0;
+        if let Some(rx) = &self.icon_rx {
+            while icon_updates < 200 {
+                match rx.try_recv() {
+                    Ok((key, color_image)) => {
+                        let texture = color_image.map(|img| {
+                            ctx.load_texture(
+                                format!("icon_{}", key),
+                                img,
+                                egui::TextureOptions::LINEAR,
+                            )
+                        });
+                        self.icon_cache.insert(key, texture);
+                        icon_updates += 1;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => break,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        self.icon_rx = None;
+                        break;
+                    }
+                }
+            }
+        }
+        if icon_updates > 0 {
             ctx.request_repaint();
         }
 
@@ -1005,6 +1199,53 @@ impl AppState {
         self.search_scope != SearchScope::CurrentFolder && !self.search_text.trim().is_empty()
     }
 
+    pub fn icon_texture(&self, key: &str) -> Option<Option<egui::TextureHandle>> {
+        self.icon_cache.get(key)
+    }
+
+    pub fn request_visible_icons(&mut self) {
+        let items: Vec<FileItem> = self
+            .visible_items()
+            .into_iter()
+            .take(200)
+            .cloned()
+            .collect();
+        let refs: Vec<&FileItem> = items.iter().collect();
+        self.request_icons_for(&refs);
+    }
+
+    pub fn request_icons_for(&mut self, items: &[&FileItem]) {
+        let mut requests = Vec::new();
+        for item in items {
+            let key = crate::fs::icons::icon_key(&item.path, item.is_dir, &item.extension);
+            if self.icon_cache.get(&key).is_some() || self.icon_cache.is_pending(&key) {
+                continue;
+            }
+            self.icon_cache.mark_pending(key.clone());
+            requests.push(crate::fs::icons::IconRequest {
+                key,
+                path: item.path.clone(),
+                is_dir: item.is_dir,
+                extension: item.extension.clone(),
+            });
+            if requests.len() >= 120 {
+                break;
+            }
+        }
+        if requests.is_empty() {
+            return;
+        }
+        let tx = if let Some(tx) = &self.icon_tx {
+            tx.clone()
+        } else {
+            let (tx, rx) = mpsc::channel();
+            self.icon_rx = Some(rx);
+            self.icon_tx = Some(tx.clone());
+            tx
+        };
+        crate::fs::icons::spawn_icon_loader(requests, tx);
+    }
+
     pub fn extension_summary(&self) -> Vec<ExtensionStat> {
         let mut acc: HashMap<String, ExtensionStat> = HashMap::new();
         let no_ext = self.i18n().no_extension().to_string();
@@ -1051,25 +1292,65 @@ impl AppState {
         self.clipboard = Some(ClipboardState { paths, is_cut });
     }
 
+    fn open_path(&mut self, path: &std::path::Path) {
+        if let Err(err) = open::that(path) {
+            self.error_message = Some(self.i18n().open_error(&err.to_string()));
+        }
+    }
+
     fn paste_clipboard(&mut self) {
+        if self.copy_rx.is_some() {
+            return;
+        }
         let Some(clipboard) = self.clipboard.clone() else {
             return;
         };
+        if clipboard.paths.is_empty() {
+            return;
+        }
         let dest = self.current_path.clone();
         let i18n = self.i18n();
-        match ops::copy_or_move_items(&clipboard.paths, &dest, clipboard.is_cut, &i18n) {
-            Ok(processed) => {
-                if clipboard.is_cut {
-                    self.clipboard = None;
-                }
-                self.navigate_to(dest, false);
-                self.info_message = Some(if clipboard.is_cut {
-                    format_operation_message(&i18n, processed, true)
-                } else {
-                    format_operation_message(&i18n, processed, false)
-                });
-            }
-            Err(err) => self.error_message = Some(err),
+        let is_cut = clipboard.is_cut;
+        let paths = clipboard.paths.clone();
+        let (tx, rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+
+        self.copy_rx = Some(rx);
+        self.copy_cancel = Some(cancel.clone());
+        self.copy_is_cut = is_cut;
+        self.copy_destination = Some(dest.clone());
+        self.copy_progress = Some(ops::CopyProgress {
+            index: 0,
+            total: paths.len().max(1),
+            name: String::new(),
+            file_copied: 0,
+            file_total: 0,
+        });
+        self.info_message = None;
+        self.error_message = None;
+
+        thread::spawn(move || {
+            let mut last_emit = std::time::Instant::now();
+            let result = ops::copy_or_move_items_with_progress(
+                &paths,
+                &dest,
+                is_cut,
+                &cancel,
+                |progress| {
+                    if last_emit.elapsed() >= std::time::Duration::from_millis(60) {
+                        last_emit = std::time::Instant::now();
+                        let _ = tx.send(CopyMessage::Progress(progress));
+                    }
+                },
+                &i18n,
+            );
+            let _ = tx.send(CopyMessage::Done(result));
+        });
+    }
+
+    fn cancel_copy(&mut self) {
+        if let Some(flag) = &self.copy_cancel {
+            flag.store(true, Ordering::Relaxed);
         }
     }
 
@@ -1157,12 +1438,16 @@ impl AppState {
         self.zip_op_rx = Some(rx);
         thread::spawn(move || {
             match ops::extract_zip_entry_to_temp(&archive_path, entry_index, &i18n) {
-                Ok(path) => {
-                    let _ = open::that(&path);
-                    let _ = tx.send(ZipOpResult::Info(
-                        i18n.extracted_to(&path.to_string_lossy()),
-                    ));
-                }
+                Ok(path) => match open::that(&path) {
+                    Ok(()) => {
+                        let _ = tx.send(ZipOpResult::Info(
+                            i18n.extracted_to(&path.to_string_lossy()),
+                        ));
+                    }
+                    Err(err) => {
+                        let _ = tx.send(ZipOpResult::Error(i18n.open_error(&err.to_string())));
+                    }
+                },
                 Err(err) => {
                     let _ = tx.send(ZipOpResult::Error(err));
                 }
@@ -1259,6 +1544,14 @@ mod tests {
             search_cancel: None,
             scan_rx: None,
             zip_op_rx: None,
+            copy_progress: None,
+            copy_rx: None,
+            copy_cancel: None,
+            copy_is_cut: false,
+            copy_destination: None,
+            icon_cache: IconCache::default(),
+            icon_tx: None,
+            icon_rx: None,
         };
         state.navigate_to(initial, false);
         state
@@ -1483,14 +1776,73 @@ mod tests {
         state.apply(Action::CutItems(vec![root.join("move.txt")]), &ctx);
         state.apply(Action::NavigateTo(sub.clone()), &ctx);
         state.apply(Action::PasteItems, &ctx);
+        wait_for_copy(&mut state, &ctx);
         assert!(!root.join("move.txt").exists());
         assert!(sub.join("move.txt").is_file());
 
         state.apply(Action::NavigateTo(root.clone()), &ctx);
         state.apply(Action::CopyItems(vec![sub.join("move.txt")]), &ctx);
         state.apply(Action::PasteItems, &ctx);
+        wait_for_copy(&mut state, &ctx);
         assert!(root.join("move.txt").is_file());
         assert!(sub.join("move.txt").is_file());
+    }
+
+    fn wait_for_copy(state: &mut AppState, ctx: &egui::Context) {
+        for _ in 0..200 {
+            state.poll_async(ctx);
+            if !state.is_copying() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("copy operation did not finish in time");
+    }
+
+    #[derive(Default)]
+    struct TestStorage(HashMap<String, String>);
+
+    impl eframe::Storage for TestStorage {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.get(key).cloned()
+        }
+
+        fn set_string(&mut self, key: &str, value: String) {
+            self.0.insert(key.to_string(), value);
+        }
+
+        fn flush(&mut self) {}
+    }
+
+    #[test]
+    fn test_settings_roundtrip() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let mut state = test_state(root.clone());
+        state.lang = Language::English;
+        state.sort_mode = SortMode::Name;
+        state.sort_descending = false;
+        state.show_hidden = true;
+        state.show_right_panel = false;
+
+        let mut storage = TestStorage::default();
+        state.save_settings(&mut storage);
+        let saved: SavedSettings = eframe::get_value(&storage, "explorer_settings").unwrap();
+
+        assert_eq!(saved.lang, Language::English);
+        assert_eq!(saved.sort_mode, SortMode::Name);
+        assert!(!saved.sort_descending);
+        assert!(saved.show_hidden);
+        assert!(!saved.show_right_panel);
+        assert_eq!(saved.current_path, root);
+
+        let mut restored = test_state(root);
+        restored.apply_saved(saved);
+        assert_eq!(restored.lang, Language::English);
+        assert_eq!(restored.sort_mode, SortMode::Name);
+        assert!(!restored.sort_descending);
+        assert!(restored.show_hidden);
+        assert!(!restored.show_right_panel);
     }
 
     #[test]

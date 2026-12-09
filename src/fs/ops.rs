@@ -1,10 +1,42 @@
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use walkdir::WalkDir;
 use zip::write::SimpleFileOptions;
 
+use super::format_size;
 use crate::i18n::I18n;
+
+const COPY_BUFFER_SIZE: usize = 1024 * 1024;
+pub const MAX_EXTRACT_ENTRIES: usize = 100_000;
+pub const MAX_EXTRACT_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+
+#[derive(Clone, Debug)]
+pub struct CopyProgress {
+    pub index: usize,
+    pub total: usize,
+    pub name: String,
+    pub file_copied: u64,
+    pub file_total: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopyOutcome {
+    Completed(usize),
+    Cancelled,
+}
+
+pub fn validate_archive_limits(
+    entries: usize,
+    total_bytes: u64,
+    i18n: &I18n,
+) -> Result<(), String> {
+    if entries > MAX_EXTRACT_ENTRIES || total_bytes > MAX_EXTRACT_BYTES {
+        return Err(i18n.archive_too_large(&format_size(MAX_EXTRACT_BYTES), MAX_EXTRACT_ENTRIES));
+    }
+    Ok(())
+}
 
 pub fn validate_entry_name<'a>(raw: &'a str, i18n: &I18n) -> Result<&'a str, String> {
     let trimmed = raw.trim();
@@ -19,16 +51,22 @@ pub fn validate_entry_name<'a>(raw: &'a str, i18n: &I18n) -> Result<&'a str, Str
 }
 
 pub fn unique_path(dest_dir: &Path, desired_name: &str) -> PathBuf {
+    unique_path_os(dest_dir, std::ffi::OsStr::new(desired_name))
+}
+
+/// Versión de `unique_path` que conserva nombres no UTF-8 cuando no hay colisión.
+pub fn unique_path_os(dest_dir: &Path, desired_name: &std::ffi::OsStr) -> PathBuf {
     let candidate = dest_dir.join(desired_name);
     if !candidate.exists() {
         return candidate;
     }
 
-    let path = Path::new(desired_name);
+    let lossy = desired_name.to_string_lossy();
+    let path = Path::new(lossy.as_ref());
     let stem = path
         .file_stem()
         .and_then(|s| s.to_str())
-        .unwrap_or(desired_name);
+        .unwrap_or(lossy.as_ref());
     let ext = path.extension().and_then(|e| e.to_str());
 
     for n in 1..10_000 {
@@ -64,19 +102,92 @@ pub fn rename_item(path: &Path, raw_new_name: &str, i18n: &I18n) -> Result<PathB
     Ok(target)
 }
 
-fn copy_dir_recursive(src: &Path, dst: &Path) -> io::Result<()> {
+fn copy_file_with_progress(
+    src: &Path,
+    dst: &Path,
+    progress: &mut CopyProgress,
+    cancel: &AtomicBool,
+    on_progress: &mut dyn FnMut(CopyProgress),
+) -> io::Result<()> {
+    progress.file_total = fs::metadata(src).map(|m| m.len()).unwrap_or(0);
+    progress.file_copied = 0;
+    progress.name = src
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    on_progress(progress.clone());
+
+    let mut input = File::open(src)?;
+    let mut output = File::create(dst)?;
+    let mut buffer = vec![0u8; COPY_BUFFER_SIZE];
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            drop(output);
+            let _ = fs::remove_file(dst);
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
+        }
+        let read = input.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        output.write_all(&buffer[..read])?;
+        progress.file_copied += read as u64;
+        on_progress(progress.clone());
+    }
+    progress.index += 1;
+    on_progress(progress.clone());
+    Ok(())
+}
+
+fn copy_dir_with_progress(
+    src: &Path,
+    dst: &Path,
+    progress: &mut CopyProgress,
+    cancel: &AtomicBool,
+    on_progress: &mut dyn FnMut(CopyProgress),
+) -> io::Result<()> {
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
+        }
         let entry = entry?;
         let ty = entry.file_type()?;
         let target = dst.join(entry.file_name());
         if ty.is_dir() {
-            copy_dir_recursive(&entry.path(), &target)?;
-        } else {
-            fs::copy(entry.path(), target)?;
+            copy_dir_with_progress(&entry.path(), &target, progress, cancel, on_progress)?;
+        } else if ty.is_file() {
+            copy_file_with_progress(&entry.path(), &target, progress, cancel, on_progress)?;
         }
     }
     Ok(())
+}
+
+fn copy_path_with_progress(
+    src: &Path,
+    dst: &Path,
+    progress: &mut CopyProgress,
+    cancel: &AtomicBool,
+    on_progress: &mut dyn FnMut(CopyProgress),
+) -> io::Result<()> {
+    if src.is_dir() {
+        copy_dir_with_progress(src, dst, progress, cancel, on_progress)
+    } else {
+        copy_file_with_progress(src, dst, progress, cancel, on_progress)
+    }
+}
+
+fn count_files(path: &Path) -> usize {
+    if path.is_dir() {
+        WalkDir::new(path)
+            .into_iter()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_type().is_file())
+            .count()
+            .max(1)
+    } else {
+        1
+    }
 }
 
 fn remove_path(path: &Path) -> io::Result<()> {
@@ -87,50 +198,86 @@ fn remove_path(path: &Path) -> io::Result<()> {
     }
 }
 
-pub fn copy_or_move_items(
+/// Copia o mueve elementos informando del progreso y permitiendo cancelar.
+/// `cancel` se comprueba entre bloques y archivos; al cancelar se elimina el
+/// archivo parcial que se estuviera escribiendo.
+pub fn copy_or_move_items_with_progress<F>(
     sources: &[PathBuf],
     dest_dir: &Path,
     is_cut: bool,
+    cancel: &AtomicBool,
+    mut on_progress: F,
     i18n: &I18n,
-) -> Result<usize, String> {
+) -> Result<CopyOutcome, String>
+where
+    F: FnMut(CopyProgress),
+{
+    let total = sources.iter().map(|p| count_files(p)).sum::<usize>().max(1);
+    let mut progress = CopyProgress {
+        index: 0,
+        total,
+        name: String::new(),
+        file_copied: 0,
+        file_total: 0,
+    };
     let mut processed = 0;
 
     for src in sources {
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(CopyOutcome::Cancelled);
+        }
         if !src.exists() {
             continue;
         }
         if src.is_dir() && dest_dir.starts_with(src) {
             return Err(i18n.op_error("cannot copy or move a folder into itself"));
         }
-        let Some(name) = src.file_name().and_then(|n| n.to_str()) else {
+        let Some(name) = src.file_name() else {
             continue;
         };
+        if is_cut && src.parent() == Some(dest_dir) {
+            continue;
+        }
+        let target = unique_path_os(dest_dir, name);
 
-        if is_cut {
-            if src.parent() == Some(dest_dir) {
-                continue;
-            }
-            let target = unique_path(dest_dir, name);
-            if fs::rename(src, &target).is_err() {
-                if src.is_dir() {
-                    copy_dir_recursive(src, &target).map_err(|e| i18n.op_error(&e.to_string()))?;
-                } else {
-                    fs::copy(src, &target).map_err(|e| i18n.op_error(&e.to_string()))?;
+        let result = if is_cut {
+            match fs::rename(src, &target) {
+                Ok(()) => Ok(()),
+                Err(_) => {
+                    copy_path_with_progress(src, &target, &mut progress, cancel, &mut on_progress)
+                        .and_then(|()| remove_path(src))
                 }
-                remove_path(src).map_err(|e| i18n.op_error(&e.to_string()))?;
             }
         } else {
-            let target = unique_path(dest_dir, name);
-            if src.is_dir() {
-                copy_dir_recursive(src, &target).map_err(|e| i18n.op_error(&e.to_string()))?;
-            } else {
-                fs::copy(src, &target).map_err(|e| i18n.op_error(&e.to_string()))?;
+            copy_path_with_progress(src, &target, &mut progress, cancel, &mut on_progress)
+        };
+
+        match result {
+            Ok(()) => processed += 1,
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => {
+                // Elimina el destino parcial; el origen no se ha borrado aún.
+                let _ = remove_path(&target);
+                return Ok(CopyOutcome::Cancelled);
             }
+            Err(err) => return Err(i18n.op_error(&err.to_string())),
         }
-        processed += 1;
     }
 
-    Ok(processed)
+    Ok(CopyOutcome::Completed(processed))
+}
+
+#[allow(dead_code)]
+pub fn copy_or_move_items(
+    sources: &[PathBuf],
+    dest_dir: &Path,
+    is_cut: bool,
+    i18n: &I18n,
+) -> Result<usize, String> {
+    let cancel = AtomicBool::new(false);
+    match copy_or_move_items_with_progress(sources, dest_dir, is_cut, &cancel, |_| {}, i18n)? {
+        CopyOutcome::Completed(count) => Ok(count),
+        CopyOutcome::Cancelled => Err(i18n.operation_cancelled().to_string()),
+    }
 }
 
 pub fn create_zip_from_items(
@@ -211,6 +358,19 @@ pub fn extract_zip_all(
     dest_parent: &Path,
     i18n: &I18n,
 ) -> Result<PathBuf, String> {
+    let file = File::open(zip_path).map_err(|e| i18n.archive_read_error(&e.to_string()))?;
+    let mut archive =
+        zip::ZipArchive::new(file).map_err(|e| i18n.archive_read_error(&e.to_string()))?;
+
+    let mut total_bytes = 0u64;
+    for i in 0..archive.len() {
+        let entry = archive
+            .by_index(i)
+            .map_err(|e| i18n.archive_entry_error(&e.to_string()))?;
+        total_bytes = total_bytes.saturating_add(entry.size());
+    }
+    validate_archive_limits(archive.len(), total_bytes, i18n)?;
+
     let stem = zip_path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -218,10 +378,6 @@ pub fn extract_zip_all(
         .unwrap_or("extracted");
     let target_root = unique_path(dest_parent, stem);
     fs::create_dir_all(&target_root).map_err(|e| i18n.op_error(&e.to_string()))?;
-
-    let file = File::open(zip_path).map_err(|e| i18n.archive_read_error(&e.to_string()))?;
-    let mut archive =
-        zip::ZipArchive::new(file).map_err(|e| i18n.archive_read_error(&e.to_string()))?;
 
     for i in 0..archive.len() {
         let mut entry = archive
@@ -262,6 +418,7 @@ pub fn extract_zip_entry(
     if entry.is_dir() {
         return Err(i18n.op_error("cannot extract directory as single file"));
     }
+    validate_archive_limits(1, entry.size(), i18n)?;
 
     let safe_name = entry
         .enclosed_name()
@@ -368,5 +525,39 @@ mod tests {
 
         let single_out = extract_zip_entry(&zip_path, 1, &out_dir, &i18n).unwrap();
         assert!(single_out.is_file());
+    }
+
+    #[test]
+    fn test_copy_cancellation_cleans_partial_target() {
+        let dir = tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        fs::write(src.join("big.bin"), vec![0u8; 4096]).unwrap();
+
+        let i18n = I18n::new(Language::English);
+        let cancel = AtomicBool::new(false);
+        let outcome = copy_or_move_items_with_progress(
+            &[src.join("big.bin")],
+            &dst,
+            false,
+            &cancel,
+            |_| cancel.store(true, Ordering::Relaxed),
+            &i18n,
+        )
+        .unwrap();
+
+        // La primera notificación activa la cancelación y el destino parcial se elimina.
+        assert_eq!(outcome, CopyOutcome::Cancelled);
+        assert!(!dst.join("big.bin").exists());
+    }
+
+    #[test]
+    fn test_archive_limits_reject_oversized_archives() {
+        let i18n = I18n::new(Language::English);
+        assert!(validate_archive_limits(MAX_EXTRACT_ENTRIES + 1, 0, &i18n).is_err());
+        assert!(validate_archive_limits(1, MAX_EXTRACT_BYTES + 1, &i18n).is_err());
+        assert!(validate_archive_limits(10, 1024, &i18n).is_ok());
     }
 }

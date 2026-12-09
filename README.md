@@ -46,9 +46,10 @@ Compara el resultado con la línea correspondiente de `SHA256SUMS.txt`.
 - 🗂 **Navegación**: historial atrás/adelante, subir nivel, barra de ruta editable y accesos rápidos (Escritorio, Documentos, Descargas, OneDrive).
 - 🔎 **Búsqueda**: por nombre, por extensión (`ext:mp4` o `.mp4`) y por tamaño (`>500mb`), en la carpeta actual, subcarpetas o todo el disco.
 - 👁 **Vistas previas**: texto, imágenes, binarios (cabecera hexadecimal) y contenido de archivos ZIP.
-- 🧰 **Operaciones**: nueva carpeta, renombrar, copiar/cortar/pegar, copiar ruta y envío a la papelera con confirmación.
+- 🧰 **Operaciones**: nueva carpeta, renombrar, copiar/cortar/pegar con progreso y cancelación, copiar ruta y envío a la papelera con confirmación.
 - 🗜 **ZIP**: comprimir selección, extraer todo o una entrada concreta, filtrar dentro del ZIP y abrir entradas con el sistema.
-- 🕒 **Orden y columnas**: nombre, tamaño, tipo y fecha de modificación, con orden ascendente/descendente.
+- 🕒 **Orden y columnas**: nombre, tamaño, tipo y fecha de modificación (en hora local), con orden ascendente/descendente.
+- 💾 **Persistencia**: recuerda idioma, carpeta, orden, filtros y tamaño/posición de la ventana entre ejecuciones.
 - 👻 **Archivos ocultos**: visibles u ocultos según preferencia (atributos de Windows, dotfiles y flag de macOS).
 - ⌨️ **Teclado**: navegación y atajos para todas las operaciones habituales.
 - 🌐 **Multiplataforma**: Windows, Linux y macOS.

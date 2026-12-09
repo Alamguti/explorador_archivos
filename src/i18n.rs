@@ -1,4 +1,6 @@
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Language {
     #[default]
     Spanish,
@@ -690,6 +692,12 @@ impl I18n {
             Language::English => format!("Operation failed: {}", err),
         }
     }
+    pub fn open_error(&self, err: &str) -> String {
+        match self.lang {
+            Language::Spanish => format!("No se pudo abrir el archivo: {}", err),
+            Language::English => format!("Could not open the file: {}", err),
+        }
+    }
     pub fn extracted_to(&self, target: &str) -> String {
         match self.lang {
             Language::Spanish => format!("Extraído en: {}", target),
@@ -700,6 +708,42 @@ impl I18n {
         match self.lang {
             Language::Spanish => format!("Comprimido en: {}", target),
             Language::English => format!("Compressed to: {}", target),
+        }
+    }
+    pub fn copying(&self) -> &'static str {
+        match self.lang {
+            Language::Spanish => "Copiando…",
+            Language::English => "Copying…",
+        }
+    }
+    pub fn moving(&self) -> &'static str {
+        match self.lang {
+            Language::Spanish => "Moviendo…",
+            Language::English => "Moving…",
+        }
+    }
+    pub fn copying_item(&self, index: usize, total: usize, name: &str) -> String {
+        match self.lang {
+            Language::Spanish => format!("{} de {}: {}", index, total, name),
+            Language::English => format!("{} of {}: {}", index, total, name),
+        }
+    }
+    pub fn operation_cancelled(&self) -> &'static str {
+        match self.lang {
+            Language::Spanish => "Operación cancelada.",
+            Language::English => "Operation cancelled.",
+        }
+    }
+    pub fn archive_too_large(&self, limit: &str, entries: usize) -> String {
+        match self.lang {
+            Language::Spanish => format!(
+                "El archivo supera el límite de extracción (máx. {} o {} entradas).",
+                limit, entries
+            ),
+            Language::English => format!(
+                "The archive exceeds the extraction limit (max {} or {} entries).",
+                limit, entries
+            ),
         }
     }
     pub fn path_copied(&self) -> &'static str {

@@ -27,6 +27,7 @@ pub struct ScanResult {
     pub extensions_by_folder: HashMap<PathBuf, HashMap<String, ExtensionStat>>,
 }
 
+pub mod icons;
 pub mod ops;
 pub mod preview_loader;
 pub mod scanner;
@@ -112,6 +113,13 @@ pub fn format_date(time: Option<SystemTime>) -> String {
         return String::from("—");
     };
     let secs = dur.as_secs() as i64;
+    let offset = chrono::DateTime::<chrono::Local>::from(t)
+        .offset()
+        .local_minus_utc() as i64;
+    format_unix(secs + offset)
+}
+
+fn format_unix(secs: i64) -> String {
     let days = secs.div_euclid(86400);
     let day_secs = secs.rem_euclid(86400);
     let hour = day_secs / 3600;
@@ -175,10 +183,11 @@ mod tests {
     #[test]
     fn test_format_date_and_hidden() {
         assert_eq!(format_date(None), "—");
-        assert_eq!(format_date(Some(UNIX_EPOCH)), "1970-01-01 00:00");
+        assert_eq!(format_unix(0), "1970-01-01 00:00");
         // 2024-02-29 12:34 UTC -> 1709210040
-        let leap = UNIX_EPOCH + std::time::Duration::from_secs(1709210040);
-        assert_eq!(format_date(Some(leap)), "2024-02-29 12:34");
+        assert_eq!(format_unix(1709210040), "2024-02-29 12:34");
+        // La fecha local siempre tiene el formato esperado (independiente del huso).
+        assert_eq!(format_date(Some(UNIX_EPOCH)).len(), 16);
 
         assert!(is_hidden_entry(".gitignore", None));
         assert!(!is_hidden_entry("notes.txt", None));
